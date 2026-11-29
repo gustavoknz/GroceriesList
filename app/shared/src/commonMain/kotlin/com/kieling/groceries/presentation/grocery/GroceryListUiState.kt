@@ -13,4 +13,5 @@ data class GroceryListUiState(
     val items: ImmutableList<GroceryItemUi> = persistentListOf(),
     val groups: ImmutableList<GroceryGroupUi> = persistentListOf(),
     val lastDeletedName: String? = null,
+    val searchQuery: String = "",
 )

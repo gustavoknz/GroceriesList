@@ -167,6 +167,7 @@ fun GroceryListScreen(
                 onAddGroup = { groupName ->
                     groceryViewModel.addCategory(groupName)
                 },
+                onSearchQueryChanged = { groceryViewModel.updateSearchQuery(it) },
             )
         }
     }
@@ -197,6 +198,7 @@ fun GroceryListContent(
     onStartRenameItem: (GroceryItemUi) -> Unit = {},
     onAddItemToGroup: (String, String) -> Unit = { _, _ -> },
     onAddGroup: (String) -> Unit = {},
+    onSearchQueryChanged: (String) -> Unit = {},
 ) {
     Column(
         modifier =
@@ -205,6 +207,15 @@ fun GroceryListContent(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        OutlinedTextField(
+            value = uiState.searchQuery,
+            onValueChange = onSearchQueryChanged,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            placeholder = { Text("Pesquisar itens e grupos...") },
+            singleLine = true,
+            shape = MaterialTheme.shapes.small,
+        )
+
         if (uiState.lastDeletedName != null) {
             Spacer(modifier = Modifier.height(2.dp))
             UndoBanner(

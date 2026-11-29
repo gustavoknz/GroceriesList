@@ -88,9 +88,38 @@ class GroceryListViewModel(
             initialValue = GroceryListUiState(),
         )
 
+    private val searchQueryFlow = MutableStateFlow("")
+
+    fun updateSearchQuery(query: String) {
+        searchQueryFlow.value = query
+    }
+
     val uiState: StateFlow<GroceryListUiState> =
-        combine(baseUiState, deletedEntityFlow) { base, deleted ->
-            base.copy(lastDeletedName = deleted?.displayName)
+        combine(baseUiState, searchQueryFlow, deletedEntityFlow) { base, query, deleted ->
+            val trimmedQuery = query.trim().lowercase()
+            val filteredGroups =
+                if (trimmedQuery.isBlank()) {
+                    base.groups
+                } else {
+                    base.groups
+                        .mapNotNull { group ->
+                            val groupMatches = group.name.lowercase().contains(trimmedQuery)
+                            val matchingItems =
+                                group.items.filter { item ->
+                                    groupMatches || item.name.lowercase().contains(trimmedQuery)
+                                }
+                            if (groupMatches || matchingItems.isNotEmpty()) {
+                                group.copy(items = matchingItems.toImmutableList())
+                            } else {
+                                null
+                            }
+                        }.toImmutableList()
+                }
+            base.copy(
+                groups = filteredGroups,
+                searchQuery = query,
+                lastDeletedName = deleted?.displayName,
+            )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
