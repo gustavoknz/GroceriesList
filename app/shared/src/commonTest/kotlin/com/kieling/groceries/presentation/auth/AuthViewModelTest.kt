@@ -1,4 +1,4 @@
-package com.kieling.groceries
+package com.kieling.groceries.presentation.auth
 
 import com.kieling.groceries.domain.model.AuthUser
 import com.kieling.groceries.domain.repository.AuthRepository
@@ -6,7 +6,6 @@ import com.kieling.groceries.domain.usecase.ObserveCurrentUserUseCase
 import com.kieling.groceries.domain.usecase.SignInWithEmailUseCase
 import com.kieling.groceries.domain.usecase.SignInWithGoogleUseCase
 import com.kieling.groceries.domain.usecase.SignUpWithEmailUseCase
-import com.kieling.groceries.presentation.auth.AuthViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

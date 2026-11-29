@@ -1,4 +1,4 @@
-package com.kieling.groceries
+package com.kieling.groceries.domain
 
 import com.kieling.groceries.domain.model.GroceryItem
 import com.kieling.groceries.domain.repository.GroceryRepository

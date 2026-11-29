@@ -1,6 +1,7 @@
-package com.kieling.groceries
+package com.kieling.groceries.presentation.grocery
 
 import com.kieling.groceries.data.repository.AuthRepositoryImpl
+import com.kieling.groceries.domain.FakeGroceryRepository
 import com.kieling.groceries.domain.usecase.AddGroceryItemUseCase
 import com.kieling.groceries.domain.usecase.DeleteGroceryItemUseCase
 import com.kieling.groceries.domain.usecase.GetGroceryItemsUseCase
@@ -9,7 +10,6 @@ import com.kieling.groceries.domain.usecase.RenameGroupUseCase
 import com.kieling.groceries.domain.usecase.SignInWithGoogleUseCase
 import com.kieling.groceries.domain.usecase.SignOutUseCase
 import com.kieling.groceries.domain.usecase.ToggleGroceryItemUseCase
-import com.kieling.groceries.presentation.grocery.GroceryListViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle

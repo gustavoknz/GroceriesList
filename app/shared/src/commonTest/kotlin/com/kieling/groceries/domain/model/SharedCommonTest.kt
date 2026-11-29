@@ -1,11 +1,8 @@
-package com.kieling.groceries
+package com.kieling.groceries.domain.model
 
 import com.kieling.groceries.data.model.AuthUserDto
 import com.kieling.groceries.data.model.GroceryItemDto
 import com.kieling.groceries.data.model.toDto
-import com.kieling.groceries.domain.model.AuthUser
-import com.kieling.groceries.domain.model.GroceryItem
-import com.kieling.groceries.domain.model.toGroups
 import com.kieling.groceries.presentation.model.toUi
 import kotlin.test.Test
 import kotlin.test.assertEquals
