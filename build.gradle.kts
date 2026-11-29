@@ -23,6 +23,22 @@ subprojects {
     pluginManager.apply("org.jlleitschuh.gradle.ktlint")
     pluginManager.apply("org.jetbrains.kotlinx.kover")
 
+    plugins.withId("org.jetbrains.kotlinx.kover") {
+        extensions.configure<kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension> {
+            reports {
+                filters {
+                    excludes {
+                        classes(
+                            "com.kieling.groceries.di.*",
+                            "com.kieling.groceries.domain.repository.*",
+                            "grocerieslist.app.shared.generated.resources.*",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     plugins.withId("org.jetbrains.kotlin.multiplatform") {
         extensions.configure<KotlinMultiplatformExtension> {
             sourceSets.all {
