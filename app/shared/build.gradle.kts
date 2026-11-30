@@ -60,6 +60,9 @@ kotlin {
             implementation(libs.kotlinxCoroutinesPlayServices)
             implementation(libs.ktor.client.cio)
         }
+        androidUnitTest.dependencies {
+            implementation(libs.compose.uiTestJunit4)
+        }
         commonMain.dependencies {
             api(project(":core"))
             implementation(libs.compose.runtime)
@@ -85,6 +88,7 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinxCoroutinesTest)
             implementation(libs.ktor.client.mock)
+            implementation(libs.compose.uiTest)
         }
         jsMain.dependencies {
             implementation(libs.wrappers.browser)
