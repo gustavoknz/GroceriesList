@@ -25,6 +25,7 @@ kotlinxCoroutines = "1.11.0"
 kotlinxSerializationJsonVersion = "1.13.0"
 googleServices = "4.6.0"
 kotlinxDatetime = "0.8.0"
+robolectric = "4.18.1"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -56,6 +57,7 @@ androidxCredentialsPlayServicesAuth = { module = "androidx.credentials:credentia
 googleIdentity = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleIdentityVersion" }
 kotlinxCoroutinesPlayServices = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "kotlinxCoroutines" }
 kotlinxCoroutinesTest = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
 koin-android = { module = "io.insert-koin:koin-android", version.ref = "koin" }

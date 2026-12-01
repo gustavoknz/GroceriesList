@@ -60,8 +60,9 @@ kotlin {
             implementation(libs.kotlinxCoroutinesPlayServices)
             implementation(libs.ktor.client.cio)
         }
-        androidUnitTest.dependencies {
+        getByName("androidHostTest").dependencies {
             implementation(libs.compose.uiTestJunit4)
+            implementation(libs.robolectric)
         }
         commonMain.dependencies {
             api(project(":core"))
