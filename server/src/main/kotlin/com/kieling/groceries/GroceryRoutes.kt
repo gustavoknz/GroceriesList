@@ -16,6 +16,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 private val json = Json { prettyPrint = true }
 private val dataDirectoryPath = System.getenv("DATA_DIR")
@@ -43,62 +44,72 @@ private val defaultItems =
         GroceryItem(6, "Coffee", group = "Beverages"),
     )
 
-private val userItemsMap: MutableMap<String, MutableList<GroceryItem>> =
+private val defaultCategories = listOf("Fruits", "Dairy", "Bakery", "Beverages", "General")
+
+private val dataLock = Any()
+
+private val userItemsMap: ConcurrentHashMap<String, MutableList<GroceryItem>> =
     run {
         if (dataFile.exists()) {
             runCatching {
-                json
-                    .decodeFromString<Map<String, List<GroceryItem>>>(dataFile.readText())
-                    .mapValues { it.value.toMutableList() }
-                    .toMutableMap()
-            }.getOrDefault(mutableMapOf("default" to defaultItems.toMutableList()))
+                val loaded = json.decodeFromString<Map<String, List<GroceryItem>>>(dataFile.readText())
+                ConcurrentHashMap(loaded.mapValues { it.value.toMutableList() })
+            }.getOrDefault(ConcurrentHashMap(mapOf("default" to defaultItems.toMutableList())))
         } else {
-            mutableMapOf("default" to defaultItems.toMutableList())
-                .also { saveUserItems(it) }
+            ConcurrentHashMap(mapOf("default" to defaultItems.toMutableList()))
+                .also { map ->
+                    runCatching { dataFile.writeText(json.encodeToString(map.toMap())) }
+                }
         }
     }
 
-private val userCategoryOrderMap: MutableMap<String, MutableList<String>> =
+private val userCategoryOrderMap: ConcurrentHashMap<String, MutableList<String>> =
     run {
         if (categoryOrderFile.exists()) {
             runCatching {
-                json
-                    .decodeFromString<Map<String, List<String>>>(categoryOrderFile.readText())
-                    .mapValues { it.value.toMutableList() }
-                    .toMutableMap()
-            }.getOrDefault(mutableMapOf("default" to mutableListOf("Fruits", "Dairy", "Bakery", "Beverages", "General")))
+                val loaded = json.decodeFromString<Map<String, List<String>>>(categoryOrderFile.readText())
+                ConcurrentHashMap(loaded.mapValues { it.value.toMutableList() })
+            }.getOrDefault(ConcurrentHashMap(mapOf("default" to defaultCategories.toMutableList())))
         } else {
-            mutableMapOf("default" to mutableListOf("Fruits", "Dairy", "Bakery", "Beverages", "General"))
-                .also { saveCategoryOrders(it) }
+            ConcurrentHashMap(mapOf("default" to defaultCategories.toMutableList()))
+                .also { map ->
+                    runCatching { categoryOrderFile.writeText(json.encodeToString(map.toMap())) }
+                }
         }
     }
 
-private fun saveUserItems(map: Map<String, List<GroceryItem>>) {
+private fun saveUserItemsLocked() {
     runCatching {
-        dataFile.writeText(json.encodeToString(map))
+        dataFile.writeText(json.encodeToString(userItemsMap.toMap()))
     }
 }
 
-private fun saveCategoryOrders(map: Map<String, List<String>>) {
+private fun saveCategoryOrdersLocked() {
     runCatching {
-        categoryOrderFile.writeText(json.encodeToString(map))
+        categoryOrderFile.writeText(json.encodeToString(userCategoryOrderMap.toMap()))
     }
 }
 
 private fun ApplicationCall.getUserId(): String = request.headers["X-User-Id"] ?: request.queryParameters["userId"] ?: "default"
 
-private fun ApplicationCall.getUserItems(): MutableList<GroceryItem> {
+private fun ApplicationCall.getUserItems(): List<GroceryItem> {
     val userId = getUserId()
-    return userItemsMap.getOrPut(userId) { defaultItems.toMutableList() }
+    synchronized(dataLock) {
+        val list = userItemsMap.getOrPut(userId) { defaultItems.toMutableList() }
+        return list.toList()
+    }
 }
 
 private inline fun ApplicationCall.updateUserItems(
     block: (MutableList<GroceryItem>) -> Unit,
 ): List<GroceryItem> {
-    val list = getUserItems()
-    block(list)
-    saveUserItems(userItemsMap)
-    return list.toList()
+    val userId = getUserId()
+    synchronized(dataLock) {
+        val list = userItemsMap.getOrPut(userId) { defaultItems.toMutableList() }
+        block(list)
+        saveUserItemsLocked()
+        return list.toList()
+    }
 }
 
 fun Route.groceryRoutes() {
@@ -107,30 +118,42 @@ fun Route.groceryRoutes() {
         call.respondText(sayHello("Ktor"))
     }
     get("/items") {
-        call.respond(call.getUserItems().toList())
+        call.respond(call.getUserItems())
     }
     get("/categories") {
         val userId = call.getUserId()
-        val categories = userCategoryOrderMap.getOrPut(userId) { mutableListOf("Fruits", "Dairy", "Bakery", "Beverages", "General") }
+        val categories =
+            synchronized(dataLock) {
+                userCategoryOrderMap.getOrPut(userId) { defaultCategories.toMutableList() }.toList()
+            }
         call.respond(categories)
     }
     put("/categories/reorder") {
         val newOrder = call.receive<List<String>>()
         val userId = call.getUserId()
-        userCategoryOrderMap[userId] = newOrder.map { it.trim() }.toMutableList()
-        saveCategoryOrders(userCategoryOrderMap)
-        call.respond(userCategoryOrderMap[userId]!!)
+        val updatedCategories =
+            synchronized(dataLock) {
+                val trimmed = newOrder.map { it.trim() }.toMutableList()
+                userCategoryOrderMap[userId] = trimmed
+                saveCategoryOrdersLocked()
+                trimmed.toList()
+            }
+        call.respond(updatedCategories)
     }
     post("/categories") {
         val body = call.receive<Map<String, String>>()
         val categoryName = body["name"]?.trim() ?: "General"
         val userId = call.getUserId()
-        val categories = userCategoryOrderMap.getOrPut(userId) { mutableListOf("Fruits", "Dairy", "Bakery", "Beverages", "General") }
-        if (categoryName.isNotBlank() && !categories.contains(categoryName)) {
-            categories.add(categoryName)
-            saveCategoryOrders(userCategoryOrderMap)
-        }
-        call.respond(categories)
+        val updatedCategories =
+            synchronized(dataLock) {
+                val categories = userCategoryOrderMap.getOrPut(userId) { defaultCategories.toMutableList() }
+                if (categoryName.isNotBlank() && !categories.contains(categoryName)) {
+                    categories.add(categoryName)
+                    saveCategoryOrdersLocked()
+                }
+                categories.toList()
+            }
+        call.respond(updatedCategories)
     }
     post("/items") {
         val request = call.receive<AddItemRequest>()
@@ -138,15 +161,16 @@ fun Route.groceryRoutes() {
         val normalizedName = trimmedName.lowercase()
         val targetGroup = request.group.trim().ifBlank { "General" }
         val userId = call.getUserId()
-        val categories = userCategoryOrderMap.getOrPut(userId) { mutableListOf("Fruits", "Dairy", "Bakery", "Beverages", "General") }
-        if (!categories.contains(targetGroup)) {
-            categories.add(targetGroup)
-            saveCategoryOrders(userCategoryOrderMap)
-        }
         val author = request.addedBy?.takeIf { it.isNotBlank() } ?: userId
         val timestamp = request.createdAt.takeIf { it > 0L } ?: System.currentTimeMillis()
         val updated =
-            call.updateUserItems { list ->
+            synchronized(dataLock) {
+                val categories = userCategoryOrderMap.getOrPut(userId) { defaultCategories.toMutableList() }
+                if (!categories.contains(targetGroup)) {
+                    categories.add(targetGroup)
+                    saveCategoryOrdersLocked()
+                }
+                val list = userItemsMap.getOrPut(userId) { defaultItems.toMutableList() }
                 val existingIndex = list.indexOfFirst { it.name.trim().lowercase() == normalizedName && it.group == targetGroup }
                 if (existingIndex != -1) {
                     val existing = list[existingIndex]
@@ -155,6 +179,8 @@ fun Route.groceryRoutes() {
                     val newId = (list.maxOfOrNull { it.id } ?: 0) + 1
                     list.add(GroceryItem(id = newId, name = trimmedName, group = targetGroup, addedBy = author, createdAt = timestamp))
                 }
+                saveUserItemsLocked()
+                list.toList()
             }
         call.respond(updated)
     }
@@ -200,22 +226,25 @@ fun Route.groceryRoutes() {
     put("/groups/rename") {
         val request = call.receive<RenameGroupRequest>()
         val userId = call.getUserId()
-        val categories = userCategoryOrderMap.getOrPut(userId) { mutableListOf("Fruits", "Dairy", "Bakery", "Beverages", "General") }
-        val catIndex = categories.indexOf(request.oldName)
-        if (catIndex != -1) {
-            categories[catIndex] = request.newName
-        } else if (!categories.contains(request.newName)) {
-            categories.add(request.newName)
-        }
-        saveCategoryOrders(userCategoryOrderMap)
-
         val updated =
-            call.updateUserItems { list ->
+            synchronized(dataLock) {
+                val categories = userCategoryOrderMap.getOrPut(userId) { defaultCategories.toMutableList() }
+                val catIndex = categories.indexOf(request.oldName)
+                if (catIndex != -1) {
+                    categories[catIndex] = request.newName
+                } else if (!categories.contains(request.newName)) {
+                    categories.add(request.newName)
+                }
+                saveCategoryOrdersLocked()
+
+                val list = userItemsMap.getOrPut(userId) { defaultItems.toMutableList() }
                 list.forEachIndexed { index, item ->
                     if (item.group == request.oldName) {
                         list[index] = item.copy(group = request.newName)
                     }
                 }
+                saveUserItemsLocked()
+                list.toList()
             }
         call.respond(updated)
     }

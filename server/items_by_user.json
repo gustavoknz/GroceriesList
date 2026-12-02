@@ -25,6 +25,38 @@
             "name": "Coffee"
         }
     ],
+    "user_rename_test": [
+        {
+            "id": 1,
+            "name": "Apples",
+            "group": "Fruits"
+        },
+        {
+            "id": 2,
+            "name": "Milk",
+            "group": "Dairy & Eggs"
+        },
+        {
+            "id": 3,
+            "name": "Bread",
+            "group": "Bakery"
+        },
+        {
+            "id": 4,
+            "name": "Eggs",
+            "group": "Dairy & Eggs"
+        },
+        {
+            "id": 5,
+            "name": "Cheese",
+            "group": "Dairy & Eggs"
+        },
+        {
+            "id": 6,
+            "name": "Coffee",
+            "group": "Beverages"
+        }
+    ],
     "user_a": [
         {
             "id": 1,
@@ -94,38 +126,6 @@
         {
             "id": 17,
             "name": "User A Item"
-        }
-    ],
-    "user_rename_test": [
-        {
-            "id": 1,
-            "name": "Apples",
-            "group": "Fruits"
-        },
-        {
-            "id": 2,
-            "name": "Milk",
-            "group": "Dairy & Eggs"
-        },
-        {
-            "id": 3,
-            "name": "Bread",
-            "group": "Bakery"
-        },
-        {
-            "id": 4,
-            "name": "Eggs",
-            "group": "Dairy & Eggs"
-        },
-        {
-            "id": 5,
-            "name": "Cheese",
-            "group": "Dairy & Eggs"
-        },
-        {
-            "id": 6,
-            "name": "Coffee",
-            "group": "Beverages"
         }
     ]
 }
