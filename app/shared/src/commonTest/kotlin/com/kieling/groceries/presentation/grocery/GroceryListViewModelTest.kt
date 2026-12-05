@@ -12,6 +12,7 @@ import com.kieling.groceries.domain.usecase.ToggleGroceryItemUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -21,7 +22,9 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class GroceryListViewModelTest {
     private val testDispatcher = UnconfinedTestDispatcher()
@@ -169,5 +172,165 @@ class GroceryListViewModelTest {
 
             val items = viewModel.uiState.value.items
             assertTrue(items.any { it.name == itemName && it.group == itemGroup })
+        }
+
+    @Test
+    fun testSearchQueryFiltering() =
+        runTest {
+            viewModel.addItemToGroup("Produce", "UniqueApple")
+            viewModel.addItemToGroup("Dairy", "FreshMilk")
+            advanceUntilIdle()
+
+            viewModel.updateSearchQuery("UniqueApple")
+            advanceUntilIdle()
+
+            val groups = viewModel.uiState.value.groups
+            assertEquals(1, groups.size)
+            assertEquals(
+                "UniqueApple",
+                groups
+                    .first()
+                    .items
+                    .first()
+                    .name,
+            )
+
+            viewModel.updateSearchQuery("")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.groups.size > 1)
+        }
+
+    @Test
+    fun testSearchQueryNoMatches() =
+        runTest {
+            viewModel.updateSearchQuery("NonExistentItem12345")
+            advanceUntilIdle()
+
+            val groups = viewModel.uiState.value.groups
+            assertTrue(groups.isEmpty())
+        }
+
+    @Test
+    fun testDeleteAndUndoGroup() =
+        runTest {
+            viewModel.addItemToGroup("Bakery", "Croissant")
+            viewModel.addItemToGroup("Bakery", "Baguette")
+            advanceUntilIdle()
+
+            viewModel.deleteGroup("Bakery")
+
+            assertEquals("Bakery", viewModel.uiState.value.lastDeletedName)
+
+            viewModel.undoDelete()
+            advanceUntilIdle()
+
+            assertTrue(
+                viewModel.uiState.value.items
+                    .any { it.name == "Croissant" && it.group == "Bakery" },
+            )
+            assertTrue(
+                viewModel.uiState.value.items
+                    .any { it.name == "Baguette" && it.group == "Bakery" },
+            )
+        }
+
+    @Test
+    fun testRenameItem() =
+        runTest {
+            val item =
+                viewModel.uiState.value.items
+                    .first()
+            viewModel.renameItem(item.id, "Renamed Product")
+            advanceUntilIdle()
+
+            val updated =
+                viewModel.uiState.value.items
+                    .first { it.id == item.id }
+            assertEquals("Renamed Product", updated.name)
+        }
+
+    @Test
+    fun testRenameItemBlankNoOp() =
+        runTest {
+            val item =
+                viewModel.uiState.value.items
+                    .first()
+            val originalName = item.name
+            viewModel.renameItem(item.id, "   ")
+            advanceUntilIdle()
+
+            val updated =
+                viewModel.uiState.value.items
+                    .first { it.id == item.id }
+            assertEquals(originalName, updated.name)
+        }
+
+    @Test
+    fun testRenameGroupBlankOrSameNoOp() =
+        runTest {
+            viewModel.addItemToGroup("Dairy", "Butter")
+            advanceUntilIdle()
+
+            viewModel.renameGroup("Dairy", "   ")
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.uiState.value.groups
+                    .any { it.name == "Dairy" },
+            )
+
+            viewModel.renameGroup("Dairy", "Dairy")
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.uiState.value.groups
+                    .any { it.name == "Dairy" },
+            )
+        }
+
+    @Test
+    fun testAddItemToGroupBlankNameNoOp() =
+        runTest {
+            val countBefore = viewModel.uiState.value.items.size
+            viewModel.addItemToGroup("Fruits", "   ")
+            advanceUntilIdle()
+
+            assertEquals(countBefore, viewModel.uiState.value.items.size)
+        }
+
+    @Test
+    fun testAddItemToGroupBlankGroupFallbackToGeneral() =
+        runTest {
+            viewModel.addItemToGroup("   ", "Oranges")
+            advanceUntilIdle()
+
+            val oranges =
+                viewModel.uiState.value.items
+                    .find { it.name == "Oranges" }
+            assertEquals("General", oranges?.group)
+        }
+
+    @Test
+    fun testAddCategoryBlankNoOp() =
+        runTest {
+            val countBefore = viewModel.uiState.value.groups.size
+            viewModel.addCategory("   ")
+            advanceUntilIdle()
+
+            assertEquals(countBefore, viewModel.uiState.value.groups.size)
+        }
+
+    @Test
+    fun testUndoTimerExpiration() =
+        runTest {
+            val targetItem =
+                viewModel.uiState.value.items
+                    .first()
+            viewModel.deleteItem(targetItem.id)
+            assertEquals(targetItem.name, viewModel.uiState.value.lastDeletedName)
+
+            advanceTimeBy(3001.milliseconds)
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.lastDeletedName)
         }
 }
