@@ -7,6 +7,7 @@ import com.kieling.groceries.domain.model.AuthUser
 import com.kieling.groceries.domain.usecase.ObserveCurrentUserUseCase
 import com.kieling.groceries.domain.usecase.SignInWithEmailUseCase
 import com.kieling.groceries.domain.usecase.SignInWithGoogleUseCase
+import com.kieling.groceries.domain.usecase.SignOutUseCase
 import com.kieling.groceries.domain.usecase.SignUpWithEmailUseCase
 import com.kieling.groceries.presentation.auth.model.AuthUiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,7 @@ class AuthViewModel(
     private val signInWithEmailUseCase: SignInWithEmailUseCase,
     private val signUpWithEmailUseCase: SignUpWithEmailUseCase,
     private val signInWithGoogleUseCase: SignInWithGoogleUseCase,
+    private val signOutUseCase: SignOutUseCase,
     observeCurrentUserUseCase: ObserveCurrentUserUseCase,
 ) : ViewModel() {
     val currentUser: StateFlow<AuthUser?> = observeCurrentUserUseCase()
@@ -85,6 +87,12 @@ class AuthViewModel(
                     _uiState.update { it.copy(errorMessage = err.message ?: "Google Sign-In failed") }
                 },
             )
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            signOutUseCase()
         }
     }
 }

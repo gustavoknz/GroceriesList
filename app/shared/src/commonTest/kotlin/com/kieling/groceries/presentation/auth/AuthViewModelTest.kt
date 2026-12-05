@@ -5,6 +5,7 @@ import com.kieling.groceries.domain.repository.AuthRepository
 import com.kieling.groceries.domain.usecase.ObserveCurrentUserUseCase
 import com.kieling.groceries.domain.usecase.SignInWithEmailUseCase
 import com.kieling.groceries.domain.usecase.SignInWithGoogleUseCase
+import com.kieling.groceries.domain.usecase.SignOutUseCase
 import com.kieling.groceries.domain.usecase.SignUpWithEmailUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +82,7 @@ class AuthViewModelTest {
                 signInWithEmailUseCase = SignInWithEmailUseCase(authRepo),
                 signUpWithEmailUseCase = SignUpWithEmailUseCase(authRepo),
                 signInWithGoogleUseCase = SignInWithGoogleUseCase(authRepo),
+                signOutUseCase = SignOutUseCase(authRepo),
                 observeCurrentUserUseCase = ObserveCurrentUserUseCase(authRepo),
             )
     }
@@ -183,5 +185,14 @@ class AuthViewModelTest {
             viewModel.signInWithGoogle { successCalled = true }
             assertFalse(successCalled)
             assertNotNull(viewModel.uiState.value.errorMessage)
+        }
+
+    @Test
+    fun testSignOut() =
+        runTest {
+            viewModel.signInWithGoogle()
+            assertNotNull(viewModel.currentUser.value)
+            viewModel.signOut()
+            assertNull(viewModel.currentUser.value)
         }
 }

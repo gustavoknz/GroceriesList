@@ -47,6 +47,6 @@ val appModule =
         factory { DeleteGroceryItemUseCase(get()) }
         factory { RenameGroupUseCase(get()) }
 
-        viewModel { AuthViewModel(get(), get(), get(), get()) }
-        viewModel { GroceryListViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+        viewModel { AuthViewModel(get(), get(), get(), get(), get()) }
+        viewModel { GroceryListViewModel(get(), get(), get(), get(), get(), get(), get()) }
     }

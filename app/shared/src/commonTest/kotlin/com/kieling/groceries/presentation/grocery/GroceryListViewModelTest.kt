@@ -8,8 +8,6 @@ import com.kieling.groceries.domain.usecase.DeleteGroceryItemUseCase
 import com.kieling.groceries.domain.usecase.GetGroceryItemsUseCase
 import com.kieling.groceries.domain.usecase.ObserveCurrentUserUseCase
 import com.kieling.groceries.domain.usecase.RenameGroupUseCase
-import com.kieling.groceries.domain.usecase.SignInWithGoogleUseCase
-import com.kieling.groceries.domain.usecase.SignOutUseCase
 import com.kieling.groceries.domain.usecase.ToggleGroceryItemUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -40,8 +38,6 @@ class GroceryListViewModelTest {
                 addGroceryItemUseCase = AddGroceryItemUseCase(groceryRepo),
                 toggleGroceryItemUseCase = ToggleGroceryItemUseCase(groceryRepo),
                 deleteGroceryItemUseCase = DeleteGroceryItemUseCase(groceryRepo),
-                signOutUseCase = SignOutUseCase(authRepo),
-                signInWithGoogleUseCase = SignInWithGoogleUseCase(authRepo),
                 renameGroupUseCase = RenameGroupUseCase(groceryRepo),
                 groceryRepository = groceryRepo,
             )

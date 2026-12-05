@@ -134,7 +134,7 @@ fun GroceryListScreen(
                     },
                     actions = {
                         TextButton(
-                            onClick = { groceryViewModel.signOut() },
+                            onClick = { authViewModel.signOut() },
                         ) {
                             Text(stringResource(Res.string.sign_out), color = MaterialTheme.colorScheme.error)
                         }

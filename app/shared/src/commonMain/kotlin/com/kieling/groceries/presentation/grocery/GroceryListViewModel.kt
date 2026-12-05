@@ -10,8 +10,6 @@ import com.kieling.groceries.domain.usecase.DeleteGroceryItemUseCase
 import com.kieling.groceries.domain.usecase.GetGroceryItemsUseCase
 import com.kieling.groceries.domain.usecase.ObserveCurrentUserUseCase
 import com.kieling.groceries.domain.usecase.RenameGroupUseCase
-import com.kieling.groceries.domain.usecase.SignInWithGoogleUseCase
-import com.kieling.groceries.domain.usecase.SignOutUseCase
 import com.kieling.groceries.domain.usecase.ToggleGroceryItemUseCase
 import com.kieling.groceries.presentation.model.GroceryGroupUi
 import com.kieling.groceries.presentation.model.toUi
@@ -49,8 +47,6 @@ class GroceryListViewModel(
     private val addGroceryItemUseCase: AddGroceryItemUseCase,
     private val toggleGroceryItemUseCase: ToggleGroceryItemUseCase,
     private val deleteGroceryItemUseCase: DeleteGroceryItemUseCase,
-    private val signOutUseCase: SignOutUseCase,
-    private val signInWithGoogleUseCase: SignInWithGoogleUseCase,
     private val renameGroupUseCase: RenameGroupUseCase,
     private val groceryRepository: GroceryRepository,
 ) : ViewModel() {
@@ -251,18 +247,6 @@ class GroceryListViewModel(
     fun reorderCategories(newOrder: List<String>) {
         viewModelScope.launch {
             groceryRepository.reorderCategories(newOrder)
-        }
-    }
-
-    fun signOut() {
-        viewModelScope.launch {
-            signOutUseCase()
-        }
-    }
-
-    fun signInWithGoogle() {
-        viewModelScope.launch {
-            signInWithGoogleUseCase()
         }
     }
 }
