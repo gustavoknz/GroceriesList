@@ -1,3 +1,3 @@
 package com.kieling.groceries
 
-actual fun getApiBaseUrl(): String = "https://grocerieslist-27j6.onrender.com"
+actual fun getApiBaseUrl(): String = DEFAULT_API_BASE_URL

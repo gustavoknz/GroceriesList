@@ -14,6 +14,13 @@
             "group": "Dairy & Eggs",
             "addedBy": "user_rename_test",
             "createdAt": 1796481243766
+        },
+        {
+            "id": 3,
+            "name": "Milk",
+            "group": "Dairy & Eggs",
+            "addedBy": "user_rename_test",
+            "createdAt": 1796482999194
         }
     ],
     "user_a": [

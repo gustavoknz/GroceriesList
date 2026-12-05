@@ -5,7 +5,7 @@ import kotlinx.browser.window
 actual fun getApiBaseUrl(): String =
     try {
         window.location.origin.takeIf { (it.isNotBlank()) && (it != "null") }
-            ?: "https://grocerieslist-27j6.onrender.com"
+            ?: DEFAULT_API_BASE_URL
     } catch (_: Throwable) {
-        "https://grocerieslist-27j6.onrender.com"
+        DEFAULT_API_BASE_URL
     }
