@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration.Companion.seconds
@@ -80,19 +81,28 @@ class GroceryRepositoryImpl(
         }
     }
 
+    private val basePollingDelay = 4.seconds
+    private val maxPollingDelay = 30.seconds
+
     private fun startPolling() {
         pollingJob?.cancel()
         pollingJob =
             scope.launch {
-                while (true) {
-                    delay(4.seconds) // Poll every 4 seconds for real-time 2-person collaboration
-                    refreshItemsSilently()
-                    refreshCategoriesSilently()
+                var currentDelay = basePollingDelay
+                while (isActive) {
+                    delay(currentDelay)
+                    val itemsSuccess = refreshItemsSilently()
+                    val categoriesSuccess = refreshCategoriesSilently()
+                    if (itemsSuccess && categoriesSuccess) {
+                        currentDelay = basePollingDelay
+                    } else {
+                        currentDelay = (currentDelay * 2).coerceAtMost(maxPollingDelay)
+                    }
                 }
             }
     }
 
-    private suspend fun refreshItemsSilently() {
+    private suspend fun refreshItemsSilently(): Boolean =
         try {
             val fetched =
                 client
@@ -101,16 +111,18 @@ class GroceryRepositoryImpl(
                     }.body<List<GroceryItemDto>>()
                     .map { it.toDomain() }
             _items.value = fetched
+            true
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Logger.e(tag, "Error in background sync", e)
+            false
         }
-    }
 
     private suspend fun refreshCategories() {
         refreshCategoriesSilently()
     }
 
-    private suspend fun refreshCategoriesSilently() {
+    private suspend fun refreshCategoriesSilently(): Boolean =
         try {
             val fetched =
                 client
@@ -118,10 +130,12 @@ class GroceryRepositoryImpl(
                         header("X-User-Id", getUserId())
                     }.body<List<String>>()
             _categoryOrder.value = fetched
+            true
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Logger.e(tag, "Error syncing categories", e)
+            false
         }
-    }
 
     override suspend fun getCategories(): List<String> {
         try {
