@@ -39,7 +39,8 @@ actual class AuthManager actual constructor() {
     private val firebaseAuth: FirebaseAuth? by lazy {
         try {
             FirebaseAuth.getInstance()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Logger.w(tag, "FirebaseAuth initialization check failed: ${e.message}")
             null
         }
     }
@@ -54,7 +55,8 @@ actual class AuthManager actual constructor() {
                             ?: "Google User"
                     AuthUser(user.uid, user.email, name, user.photoUrl?.toString())
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Logger.e(tag, "Error reading initial current user", e)
                 null
             },
         )
@@ -169,7 +171,8 @@ actual class AuthManager actual constructor() {
                                     .setDisplayName(resolvedName)
                                     .build()
                             user.updateProfile(profileUpdates).await()
-                        } catch (_: Exception) {
+                        } catch (e: Exception) {
+                            Logger.w(tag, "Failed to update user profile displayName: ${e.message}")
                         }
                     }
 

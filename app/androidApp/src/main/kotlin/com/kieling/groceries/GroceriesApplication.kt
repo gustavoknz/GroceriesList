@@ -16,7 +16,8 @@ class GroceriesApplication : Application() {
         super.onCreate()
         try {
             FirebaseApp.initializeApp(this)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Logger.e("GroceriesApplication", "FirebaseApp initialization check", e)
         }
         AndroidContextHolder.applicationContext = applicationContext
 

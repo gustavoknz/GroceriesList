@@ -9,8 +9,8 @@ actual object Logger {
     ) {
         try {
             Log.d(tag, message)
-        } catch (_: Exception) {
-            println("[$tag] $message")
+        } catch (e: Exception) {
+            println("[$tag] DEBUG: $message (Fallback: ${e.message})")
         }
     }
 
@@ -20,8 +20,8 @@ actual object Logger {
     ) {
         try {
             Log.i(tag, message)
-        } catch (_: Exception) {
-            println("[$tag] $message")
+        } catch (e: Exception) {
+            println("[$tag] INFO: $message (Fallback: ${e.message})")
         }
     }
 
@@ -31,8 +31,8 @@ actual object Logger {
     ) {
         try {
             Log.w(tag, message)
-        } catch (_: Exception) {
-            println("[$tag] $message")
+        } catch (e: Exception) {
+            println("[$tag] WARN: $message (Fallback: ${e.message})")
         }
     }
 
@@ -43,8 +43,8 @@ actual object Logger {
     ) {
         try {
             Log.e(tag, message, throwable)
-        } catch (_: Exception) {
-            println("[$tag] $message: $throwable")
+        } catch (e: Exception) {
+            println("[$tag] ERROR: $message: $throwable (Fallback: ${e.message})")
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.kieling.groceries.data
 
+import com.kieling.groceries.Logger
 import com.kieling.groceries.domain.model.AuthUser
 import kotlinx.browser.localStorage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,8 @@ actual class AuthManager actual constructor() {
                         photoUrl = null,
                     )
                 }
+            }.onFailure { e ->
+                Logger.w("AuthManager", "Failed to read currentUser from localStorage: ${e.message}")
             }.getOrNull(),
         )
     actual val currentUser: StateFlow<AuthUser?> = _currentUser.asStateFlow()
@@ -32,7 +35,11 @@ actual class AuthManager actual constructor() {
                 displayName = "Google User",
                 photoUrl = null,
             )
-        runCatching { localStorage.setItem(storageKey, user.email ?: user.uid) }
+        runCatching {
+            localStorage.setItem(storageKey, user.email ?: user.uid)
+        }.onFailure { e ->
+            Logger.w("AuthManager", "Failed to write user to localStorage: ${e.message}")
+        }
         _currentUser.value = user
         return Result.success(user)
     }
@@ -49,7 +56,11 @@ actual class AuthManager actual constructor() {
                 displayName = trimmed.substringBefore("@"),
                 photoUrl = null,
             )
-        runCatching { localStorage.setItem(storageKey, trimmed) }
+        runCatching {
+            localStorage.setItem(storageKey, trimmed)
+        }.onFailure { e ->
+            Logger.w("AuthManager", "Failed to write user to localStorage: ${e.message}")
+        }
         _currentUser.value = user
         return Result.success(user)
     }
@@ -60,7 +71,11 @@ actual class AuthManager actual constructor() {
     ): Result<AuthUser> = signInWithEmail(email, password)
 
     actual suspend fun signOut() {
-        runCatching { localStorage.removeItem(storageKey) }
+        runCatching {
+            localStorage.removeItem(storageKey)
+        }.onFailure { e ->
+            Logger.w("AuthManager", "Failed to remove user from localStorage: ${e.message}")
+        }
         _currentUser.value = null
     }
 }

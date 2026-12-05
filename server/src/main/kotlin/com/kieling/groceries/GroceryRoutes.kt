@@ -46,11 +46,17 @@ private val userItemsMap: ConcurrentHashMap<String, MutableList<GroceryItem>> =
             runCatching {
                 val loaded = json.decodeFromString<Map<String, List<GroceryItem>>>(dataFile.readText())
                 ConcurrentHashMap(loaded.mapValues { it.value.toMutableList() })
+            }.onFailure { e ->
+                System.err.println("Failed to parse items file ($dataFile): ${e.message}")
             }.getOrDefault(ConcurrentHashMap(mapOf("default" to defaultItems.toMutableList())))
         } else {
             ConcurrentHashMap(mapOf("default" to defaultItems.toMutableList()))
                 .also { map ->
-                    runCatching { dataFile.writeText(json.encodeToString(map.toMap())) }
+                    try {
+                        dataFile.writeText(json.encodeToString(map.toMap()))
+                    } catch (e: Exception) {
+                        System.err.println("Failed to write initial items file: ${e.message}")
+                    }
                 }
         }
     }
@@ -61,24 +67,34 @@ private val userCategoryOrderMap: ConcurrentHashMap<String, MutableList<String>>
             runCatching {
                 val loaded = json.decodeFromString<Map<String, List<String>>>(categoryOrderFile.readText())
                 ConcurrentHashMap(loaded.mapValues { it.value.toMutableList() })
+            }.onFailure { e ->
+                System.err.println("Failed to parse categories file ($categoryOrderFile): ${e.message}")
             }.getOrDefault(ConcurrentHashMap(mapOf("default" to defaultCategories.toMutableList())))
         } else {
             ConcurrentHashMap(mapOf("default" to defaultCategories.toMutableList()))
                 .also { map ->
-                    runCatching { categoryOrderFile.writeText(json.encodeToString(map.toMap())) }
+                    try {
+                        categoryOrderFile.writeText(json.encodeToString(map.toMap()))
+                    } catch (e: Exception) {
+                        System.err.println("Failed to write initial categories file: ${e.message}")
+                    }
                 }
         }
     }
 
 private fun saveUserItemsLocked() {
-    runCatching {
+    try {
         dataFile.writeText(json.encodeToString(userItemsMap.toMap()))
+    } catch (e: Exception) {
+        System.err.println("Failed to save items file: ${e.message}")
     }
 }
 
 private fun saveCategoryOrdersLocked() {
-    runCatching {
-        categoryOrderFile.writeText(json.encodeToString(userCategoryOrderMap.toMap()))
+    try {
+        dataFile.writeText(json.encodeToString(userCategoryOrderMap.toMap()))
+    } catch (e: Exception) {
+        System.err.println("Failed to save categories file: ${e.message}")
     }
 }
 
