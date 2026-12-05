@@ -28,6 +28,20 @@
             "group": "Dairy & Eggs",
             "addedBy": "user_rename_test",
             "createdAt": 1796485113390
+        },
+        {
+            "id": 5,
+            "name": "Milk",
+            "group": "Dairy & Eggs",
+            "addedBy": "user_rename_test",
+            "createdAt": 1796485328819
+        },
+        {
+            "id": 6,
+            "name": "Milk",
+            "group": "Dairy & Eggs",
+            "addedBy": "user_rename_test",
+            "createdAt": 1796485442054
         }
     ],
     "user_a": [

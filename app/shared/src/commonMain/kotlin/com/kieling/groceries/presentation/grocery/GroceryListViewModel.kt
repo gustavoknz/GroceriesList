@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 sealed class DeletedEntity {
     data class Item(
@@ -49,6 +50,7 @@ class GroceryListViewModel(
     private val deleteGroceryItemUseCase: DeleteGroceryItemUseCase,
     private val renameGroupUseCase: RenameGroupUseCase,
     private val groceryRepository: GroceryRepository,
+    sharingStarted: SharingStarted = SharingStarted.WhileSubscribed(5000),
 ) : ViewModel() {
     private val deletedEntityFlow = MutableStateFlow<DeletedEntity?>(null)
     private var deleteUndoJob: Job? = null
@@ -80,7 +82,7 @@ class GroceryListViewModel(
             )
         }.stateIn(
             scope = viewModelScope,
-            started = SharingStarted.Eagerly,
+            started = sharingStarted,
             initialValue = GroceryListUiState(),
         )
 
@@ -118,7 +120,7 @@ class GroceryListViewModel(
             )
         }.stateIn(
             scope = viewModelScope,
-            started = SharingStarted.Eagerly,
+            started = sharingStarted,
             initialValue = GroceryListUiState(),
         )
 
@@ -156,7 +158,7 @@ class GroceryListViewModel(
         deleteUndoJob?.cancel()
         deleteUndoJob =
             viewModelScope.launch {
-                delay(3000)
+                delay(3000.milliseconds)
                 deletedEntityFlow.value = null
             }
     }

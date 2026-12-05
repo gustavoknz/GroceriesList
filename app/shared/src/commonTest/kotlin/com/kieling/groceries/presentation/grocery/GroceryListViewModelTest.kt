@@ -10,6 +10,7 @@ import com.kieling.groceries.domain.usecase.ObserveCurrentUserUseCase
 import com.kieling.groceries.domain.usecase.RenameGroupUseCase
 import com.kieling.groceries.domain.usecase.ToggleGroceryItemUseCase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -40,6 +41,7 @@ class GroceryListViewModelTest {
                 deleteGroceryItemUseCase = DeleteGroceryItemUseCase(groceryRepo),
                 renameGroupUseCase = RenameGroupUseCase(groceryRepo),
                 groceryRepository = groceryRepo,
+                sharingStarted = SharingStarted.Eagerly,
             )
     }
 
