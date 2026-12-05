@@ -60,7 +60,7 @@ class GroceryRepositoryImpl(
     private val _items = MutableStateFlow<List<GroceryItem>>(emptyList())
     override val items: StateFlow<List<GroceryItem>> = _items.asStateFlow()
 
-    private val _categoryOrder = MutableStateFlow(listOf("Fruits", "Dairy", "Bakery", "Beverages", "General"))
+    private val _categoryOrder = MutableStateFlow<List<String>>(emptyList())
     override val categoryOrder: StateFlow<List<String>> = _categoryOrder.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

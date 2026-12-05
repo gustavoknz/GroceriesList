@@ -131,6 +131,11 @@ class ApplicationTest {
                         json()
                     }
                 }
+            client.post("/items") {
+                header("X-User-Id", "user_rename_test")
+                contentType(ContentType.Application.Json)
+                setBody(AddItemRequest(name = "Milk", group = "Dairy"))
+            }
             val renameResponse =
                 client.put("/groups/rename") {
                     header("X-User-Id", "user_rename_test")

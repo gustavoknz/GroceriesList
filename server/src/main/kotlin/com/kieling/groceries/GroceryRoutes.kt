@@ -34,17 +34,9 @@ private val categoryOrderFile =
         File("category_order.json")
     }
 
-private val defaultItems =
-    listOf(
-        GroceryItem(1, "Apples", group = "Fruits"),
-        GroceryItem(2, "Milk", group = "Dairy"),
-        GroceryItem(3, "Bread", group = "Bakery"),
-        GroceryItem(4, "Eggs", group = "Dairy"),
-        GroceryItem(5, "Cheese", group = "Dairy"),
-        GroceryItem(6, "Coffee", group = "Beverages"),
-    )
+private val defaultItems = emptyList<GroceryItem>()
 
-private val defaultCategories = listOf("Fruits", "Dairy", "Bakery", "Beverages", "General")
+private val defaultCategories = emptyList<String>()
 
 private val dataLock = Any()
 
