@@ -83,29 +83,25 @@ fun GroceryListScreen(
     var itemBeingRenamed by remember { mutableStateOf<GroceryItemUi?>(null) }
     var renameText by remember { mutableStateOf("") }
 
-    if (groupBeingRenamed != null) {
+    groupBeingRenamed?.let { targetGroup ->
         RenameGroupDialog(
-            groupName = groupBeingRenamed!!,
+            groupName = targetGroup,
             initialRenameText = renameText,
             onDismiss = { groupBeingRenamed = null },
             onSave = { newName ->
-                groupBeingRenamed?.let { oldName ->
-                    groceryViewModel.renameGroup(oldName, newName)
-                }
+                groceryViewModel.renameGroup(targetGroup, newName)
                 groupBeingRenamed = null
             },
         )
     }
 
-    if (itemBeingRenamed != null) {
+    itemBeingRenamed?.let { targetItem ->
         RenameItemDialog(
-            itemName = itemBeingRenamed!!.name,
-            initialRenameText = itemBeingRenamed!!.name,
+            itemName = targetItem.name,
+            initialRenameText = targetItem.name,
             onDismiss = { itemBeingRenamed = null },
             onSave = { newName ->
-                itemBeingRenamed?.let { item ->
-                    groceryViewModel.renameItem(item.id, newName)
-                }
+                groceryViewModel.renameItem(targetItem.id, newName)
                 itemBeingRenamed = null
             },
         )
