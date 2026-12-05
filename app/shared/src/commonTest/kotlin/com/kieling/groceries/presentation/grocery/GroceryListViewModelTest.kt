@@ -1,5 +1,6 @@
 package com.kieling.groceries.presentation.grocery
 
+import com.kieling.groceries.data.AuthManager
 import com.kieling.groceries.data.repository.AuthRepositoryImpl
 import com.kieling.groceries.domain.FakeGroceryRepository
 import com.kieling.groceries.domain.usecase.AddGroceryItemUseCase
@@ -26,7 +27,7 @@ import kotlin.test.assertTrue
 class GroceryListViewModelTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val groceryRepo = FakeGroceryRepository()
-    private val authRepo = AuthRepositoryImpl()
+    private val authRepo = AuthRepositoryImpl(AuthManager())
     private lateinit var viewModel: GroceryListViewModel
 
     @BeforeTest

@@ -1,5 +1,6 @@
 package com.kieling.groceries.di
 
+import com.kieling.groceries.data.AuthManager
 import com.kieling.groceries.data.repository.AuthRepositoryImpl
 import com.kieling.groceries.data.repository.GroceryRepositoryImpl
 import com.kieling.groceries.domain.repository.AuthRepository
@@ -31,7 +32,8 @@ val appModule =
                 }
             }
         }
-        single<AuthRepository> { AuthRepositoryImpl() }
+        single { AuthManager() }
+        single<AuthRepository> { AuthRepositoryImpl(get()) }
         single<GroceryRepository> { GroceryRepositoryImpl(get(), get()) }
 
         factory { ObserveCurrentUserUseCase(get()) }

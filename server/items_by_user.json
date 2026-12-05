@@ -1,1 +1,20 @@
-{}
+{
+    "default": [],
+    "user_rename_test": [
+        {
+            "id": 1,
+            "name": "Milk",
+            "group": "Dairy & Eggs",
+            "addedBy": "user_rename_test",
+            "createdAt": 1796480682765
+        }
+    ],
+    "user_a": [
+        {
+            "id": 1,
+            "name": "User A Item",
+            "addedBy": "user_a",
+            "createdAt": 1796480682782
+        }
+    ]
+}

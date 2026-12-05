@@ -52,7 +52,7 @@ class GroceryRepositoryImplTest {
                     }
                 }
 
-            val authRepo = AuthRepositoryImpl()
+            val authRepo = AuthRepositoryImpl(AuthManager())
             val repo = GroceryRepositoryImpl(httpClient, authRepo)
 
             val items = repo.getItems()
@@ -87,7 +87,7 @@ class GroceryRepositoryImplTest {
                     }
                 }
 
-            val authRepo = AuthRepositoryImpl()
+            val authRepo = AuthRepositoryImpl(AuthManager())
             val repo = GroceryRepositoryImpl(httpClient, authRepo)
 
             repo.addItem("Milk", "Dairy", "GK")
@@ -121,7 +121,7 @@ class GroceryRepositoryImplTest {
                     }
                 }
 
-            val authRepo = AuthRepositoryImpl()
+            val authRepo = AuthRepositoryImpl(AuthManager())
             val repo = GroceryRepositoryImpl(httpClient, authRepo)
 
             repo.toggleItem(1)
@@ -159,7 +159,7 @@ class GroceryRepositoryImplTest {
                     }
                 }
 
-            val authRepo = AuthRepositoryImpl()
+            val authRepo = AuthRepositoryImpl(AuthManager())
             val repo = GroceryRepositoryImpl(httpClient, authRepo)
 
             repo.deleteItem(1)
@@ -204,7 +204,7 @@ class GroceryRepositoryImplTest {
                     }
                 }
 
-            val authRepo = AuthRepositoryImpl()
+            val authRepo = AuthRepositoryImpl(AuthManager())
             val repo = GroceryRepositoryImpl(httpClient, authRepo)
 
             repo.addCategory("Snacks")
