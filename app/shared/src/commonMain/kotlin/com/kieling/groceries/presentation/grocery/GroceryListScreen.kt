@@ -222,82 +222,54 @@ fun GroceryListContent(
 
         Spacer(modifier = Modifier.height(2.dp))
 
-        if (uiState.items.isEmpty() && uiState.groups.isEmpty()) {
-            EmptyGroceryState(modifier = Modifier.fillMaxWidth().weight(1f))
-        } else {
-            LazyColumn(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
-                uiState.groups.forEach { group ->
-                    item(key = "group_header_${group.name}") {
-                        GroceryGroupHeader(
-                            groupName = group.name,
-                            itemCount = group.items.size,
-                            onHeaderClick = { onStartRenameGroup(group.name) },
-                            onDeleteGroup = { onDeleteGroup(group.name) },
-                        )
-                    }
+        LazyColumn(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            if (uiState.items.isEmpty() && uiState.groups.isEmpty()) {
+                item(key = "empty_grocery_state") {
+                    EmptyGroceryState(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                    )
+                }
+            }
 
-                    items(group.items, key = { it.id }) { item ->
-                        GroceryItemCard(
-                            item = item,
-                            onToggle = { onToggleItem(item.id) },
-                            onItemClick = { onStartRenameItem(item) },
-                            onDelete = { onDeleteItem(item.id) },
-                        )
-                    }
-
-                    // Last item of each group: borderless placeholder to add an item
-                    item(key = "add_item_to_${group.name}") {
-                        var textValue by remember(group.name) { mutableStateOf("") }
-                        TextField(
-                            value = textValue,
-                            onValueChange = { textValue = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = {
-                                Text(
-                                    stringResource(Res.string.add_item_placeholder),
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                                )
-                            },
-                            singleLine = true,
-                            colors =
-                                TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    disabledContainerColor = Color.Transparent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                ),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions =
-                                KeyboardActions(
-                                    onDone = {
-                                        if (textValue.isNotBlank()) {
-                                            onAddItemToGroup(group.name, textValue)
-                                            textValue = ""
-                                        }
-                                    },
-                                ),
-                        )
-                    }
+            uiState.groups.forEach { group ->
+                item(key = "group_header_${group.name}") {
+                    GroceryGroupHeader(
+                        groupName = group.name,
+                        itemCount = group.items.size,
+                        onHeaderClick = { onStartRenameGroup(group.name) },
+                        onDeleteGroup = { onDeleteGroup(group.name) },
+                    )
                 }
 
-                // Last item in the list: borderless placeholder to add a group
-                item(key = "add_group_placeholder") {
-                    var groupText by remember { mutableStateOf("") }
+                items(group.items, key = { it.id }) { item ->
+                    GroceryItemCard(
+                        item = item,
+                        onToggle = { onToggleItem(item.id) },
+                        onItemClick = { onStartRenameItem(item) },
+                        onDelete = { onDeleteItem(item.id) },
+                    )
+                }
+
+                // Last item of each group: borderless placeholder to add an item
+                item(key = "add_item_to_${group.name}") {
+                    var textValue by remember(group.name) { mutableStateOf("") }
                     TextField(
-                        value = groupText,
-                        onValueChange = { groupText = it },
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        value = textValue,
+                        onValueChange = { textValue = it },
+                        modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(
-                                stringResource(Res.string.add_group_placeholder),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                                stringResource(Res.string.add_item_placeholder),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                             )
                         },
                         singleLine = true,
@@ -313,14 +285,49 @@ fun GroceryListContent(
                         keyboardActions =
                             KeyboardActions(
                                 onDone = {
-                                    if (groupText.isNotBlank()) {
-                                        onAddGroup(groupText)
-                                        groupText = ""
+                                    if (textValue.isNotBlank()) {
+                                        onAddItemToGroup(group.name, textValue)
+                                        textValue = ""
                                     }
                                 },
                             ),
                     )
                 }
+            }
+
+            // Last item in the list: borderless placeholder to add a group
+            item(key = "add_group_placeholder") {
+                var groupText by remember { mutableStateOf("") }
+                TextField(
+                    value = groupText,
+                    onValueChange = { groupText = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    placeholder = {
+                        Text(
+                            stringResource(Res.string.add_group_placeholder),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                        )
+                    },
+                    singleLine = true,
+                    colors =
+                        TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions =
+                        KeyboardActions(
+                            onDone = {
+                                if (groupText.isNotBlank()) {
+                                    onAddGroup(groupText)
+                                    groupText = ""
+                                }
+                            },
+                        ),
+                )
             }
         }
     }
