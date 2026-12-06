@@ -202,6 +202,35 @@ class GroceryListViewModelTest {
         }
 
     @Test
+    fun testSearchQueryAccentInsensitive() =
+        runTest {
+            viewModel.addItemToGroup("Açougue", "Pão")
+            viewModel.addItemToGroup("Açougue", "Maçã")
+            advanceUntilIdle()
+
+            // Search unaccented "maca" matches "Maçã"
+            viewModel.updateSearchQuery("maca")
+            advanceUntilIdle()
+            val groups1 = viewModel.uiState.value.groups
+            assertEquals(1, groups1.size)
+            assertEquals(
+                "Maçã",
+                groups1
+                    .first()
+                    .items
+                    .first()
+                    .name,
+            )
+
+            // Search unaccented "acougue" matches "Açougue" group
+            viewModel.updateSearchQuery("acougue")
+            advanceUntilIdle()
+            val groups2 = viewModel.uiState.value.groups
+            assertEquals(1, groups2.size)
+            assertEquals("Açougue", groups2.first().name)
+        }
+
+    @Test
     fun testSearchQueryNoMatches() =
         runTest {
             viewModel.updateSearchQuery("NonExistentItem12345")

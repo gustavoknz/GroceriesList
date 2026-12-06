@@ -13,6 +13,7 @@ import com.kieling.groceries.domain.usecase.RenameGroupUseCase
 import com.kieling.groceries.domain.usecase.ToggleGroceryItemUseCase
 import com.kieling.groceries.presentation.model.GroceryGroupUi
 import com.kieling.groceries.presentation.model.toUi
+import com.kieling.groceries.stripAccents
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -94,17 +95,25 @@ class GroceryListViewModel(
 
     val uiState: StateFlow<GroceryListUiState> =
         combine(baseUiState, searchQueryFlow, deletedEntityFlow) { base, query, deleted ->
-            val trimmedQuery = query.trim().lowercase()
+            val normalizedQuery = query.trim().stripAccents().lowercase()
             val filteredGroups =
-                if (trimmedQuery.isBlank()) {
+                if (normalizedQuery.isBlank()) {
                     base.groups
                 } else {
                     base.groups
                         .mapNotNull { group ->
-                            val groupMatches = group.name.lowercase().contains(trimmedQuery)
+                            val groupMatches =
+                                group.name
+                                    .stripAccents()
+                                    .lowercase()
+                                    .contains(normalizedQuery)
                             val matchingItems =
                                 group.items.filter { item ->
-                                    groupMatches || item.name.lowercase().contains(trimmedQuery)
+                                    groupMatches ||
+                                        item.name
+                                            .stripAccents()
+                                            .lowercase()
+                                            .contains(normalizedQuery)
                                 }
                             if (groupMatches || matchingItems.isNotEmpty()) {
                                 group.copy(items = matchingItems.toImmutableList())
