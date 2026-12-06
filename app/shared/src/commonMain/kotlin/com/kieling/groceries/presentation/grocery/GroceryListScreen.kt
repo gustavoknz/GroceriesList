@@ -504,7 +504,7 @@ fun GroceryItemCard(
                     )
                     if (item.authorDisplay.isNotBlank()) {
                         Text(
-                            text = "adicionado por ${item.authorDisplay}",
+                            text = item.authorDisplay,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
                         )

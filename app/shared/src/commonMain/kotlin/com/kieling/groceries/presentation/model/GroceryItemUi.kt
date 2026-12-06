@@ -49,7 +49,7 @@ fun GroceryItem.toUi(): GroceryItemUi {
         if (initials.isNotBlank()) {
             if (dateStr.isNotBlank()) "$initials • $dateStr" else initials
         } else {
-            ""
+            dateStr
         }
     return GroceryItemUi(
         id = id,
