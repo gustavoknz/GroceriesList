@@ -12,6 +12,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.kieling.groceries.Logger
+import com.kieling.groceries.app.shared.R
 import com.kieling.groceries.domain.model.AuthUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,7 +51,7 @@ actual class AuthManager actual constructor() {
             try {
                 firebaseAuth?.currentUser?.let { user ->
                     val name =
-                        user.displayName?.takeIf { !it.isBlank() }
+                        user.displayName?.takeIf { it.isNotBlank() }
                             ?: user.email?.substringBefore("@")?.replaceFirstChar { it.uppercase() }
                             ?: "Google User"
                     AuthUser(user.uid, user.email, name, user.photoUrl?.toString())
@@ -69,7 +70,7 @@ actual class AuthManager actual constructor() {
                 _currentUser.value =
                     user?.let { u ->
                         val name =
-                            u.displayName?.takeIf { !it.isBlank() }
+                            u.displayName?.takeIf { it.isNotBlank() }
                                 ?: u.email?.substringBefore("@")?.replaceFirstChar { it.uppercase() }
                                 ?: "Google User"
                         AuthUser(u.uid, u.email, name, u.photoUrl?.toString())
@@ -99,13 +100,12 @@ actual class AuthManager actual constructor() {
 
             val clientId =
                 try {
-                    val resId = activity.resources.getIdentifier("google_client_id", "string", activity.packageName)
-                    if (resId != 0) {
-                        val id = activity.getString(resId)
+                    val id = activity.getString(R.string.google_client_id)
+                    if (id.isNotBlank()) {
                         Logger.i(tag, "Google Client ID found: ${id.take(5)}...")
                         id
                     } else {
-                        throw IllegalStateException("google_client_id resource not found")
+                        throw IllegalStateException("google_client_id resource is blank")
                     }
                 } catch (e: Exception) {
                     val err = Exception("Google Client ID not configured: ${e.message}")

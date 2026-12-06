@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Declared in library module for type-safe R.string compilation; overridden at build time by :app:androidApp resValue from local.properties -->
+    <string name="google_client_id" translatable="false" />
+</resources>
