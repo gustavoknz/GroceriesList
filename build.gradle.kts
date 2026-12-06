@@ -46,11 +46,11 @@ subprojects {
                 languageSettings.optIn("androidx.compose.ui.ExperimentalComposeUiApi")
             }
         }
-    }
 
-    tasks.withType<KotlinCompilationTask<*>>().configureEach {
-        compilerOptions {
-            freeCompilerArgs.add("-Xexpect-actual-classes")
+        tasks.withType<KotlinCompilationTask<*>>().configureEach {
+            compilerOptions {
+                freeCompilerArgs.add("-Xexpect-actual-classes")
+            }
         }
     }
 
