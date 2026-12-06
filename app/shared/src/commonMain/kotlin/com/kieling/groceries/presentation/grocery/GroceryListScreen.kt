@@ -489,7 +489,10 @@ fun GroceryItemCard(
                     onCheckedChange = { _ -> onToggle() },
                 )
                 Column(
-                    modifier = Modifier.clickable(onClick = onItemClick),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onItemClick),
                 ) {
                     Text(
                         text = item.name,
