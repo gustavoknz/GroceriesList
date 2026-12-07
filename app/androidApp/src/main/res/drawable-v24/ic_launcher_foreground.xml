@@ -5,21 +5,28 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Shopping Cart Icon -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M32,36h8l6,28h32l8,-20h-44m-4,-4h56l-10,26h-34l-12,-26zM40,76c-3.3,0 -6,2.7 -6,6s2.7,6 6,6 6,-2.7 6,-6 -2.7,-6 -6,-6zM72,76c-3.3,0 -6,2.7 -6,6s2.7,6 6,6 6,-2.7 6,-6 -2.7,-6 -6,-6z" />
+    <group
+        android:scaleX="1.15"
+        android:scaleY="1.15"
+        android:translateX="26.4"
+        android:translateY="26.4">
 
-    <!-- Checkmark Badge Circle -->
-    <path
-        android:fillColor="#10B981"
-        android:pathData="M78,34m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+        <!-- Shopping Cart Basket & Handle -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M 7,11 h 7 l 5.2,22 h 20.8 l 5.5,-17 H 17.5 M 20,38 c -2.2,0 -4,1.8 -4,4 s 1.8,4 4,4 4,-1.8 4,-4 -1.8,-4 -4,-4 z M 36,38 c -2.2,0 -4,1.8 -4,4 s 1.8,4 4,4 4,-1.8 4,-4 -1.8,-4 -4,-4 z" />
 
-    <!-- Checkmark -->
-    <path
-        android:pathData="M71,34l5,5l9,-10"
-        android:strokeWidth="3.5"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        <!-- Checkmark Badge Circle -->
+        <path
+            android:fillColor="#10B981"
+            android:pathData="M 37,12 m -9,0 a 9,9 0 1,1 18,0 a 9,9 0 1,1 -18,0" />
+
+        <!-- Checkmark -->
+        <path
+            android:pathData="M 32.5,12 l 3,3 l 6,-6"
+            android:strokeWidth="2.5"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
 </vector>
