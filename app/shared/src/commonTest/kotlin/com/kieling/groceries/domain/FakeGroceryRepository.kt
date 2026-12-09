@@ -36,6 +36,10 @@ class FakeGroceryRepository : GroceryRepository {
         _categoryOrder.value = newOrder
     }
 
+    override suspend fun reorderItems(reorderedItems: List<GroceryItem>) {
+        _items.value = reorderedItems
+    }
+
     override suspend fun addItem(
         name: String,
         group: String,

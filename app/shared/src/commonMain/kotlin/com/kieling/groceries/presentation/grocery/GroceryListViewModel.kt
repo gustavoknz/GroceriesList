@@ -256,8 +256,45 @@ class GroceryListViewModel(
     }
 
     fun reorderCategories(newOrder: List<String>) {
+        if (newOrder.isEmpty() || newOrder == groceryRepository.categoryOrder.value) return
         viewModelScope.launch {
             groceryRepository.reorderCategories(newOrder)
+        }
+    }
+
+    fun moveItem(
+        itemId: Int,
+        targetGroup: String,
+        targetIndexInGroup: Int,
+    ) {
+        val currentItems = groceryRepository.items.value
+        val movingItem = currentItems.find { it.id == itemId } ?: return
+        val normalizedTargetGroup = targetGroup.trim().ifBlank { "General" }
+
+        val grouped =
+            currentItems
+                .groupBy { it.group.ifBlank { "General" } }
+                .mapValues { it.value.toMutableList() }
+                .toMutableMap()
+
+        val sourceGroup = movingItem.group.ifBlank { "General" }
+        val sourceList = grouped[sourceGroup]
+        val oldIndex = sourceList?.indexOfFirst { it.id == itemId } ?: -1
+        if (sourceGroup == normalizedTargetGroup && oldIndex == targetIndexInGroup) {
+            return
+        }
+
+        sourceList?.removeAll { it.id == itemId }
+        val targetList = grouped.getOrPut(normalizedTargetGroup) { mutableListOf() }
+        val clampedIndex = targetIndexInGroup.coerceIn(0, targetList.size)
+        targetList.add(clampedIndex, movingItem.copy(group = normalizedTargetGroup))
+
+        val orderedGroupNames =
+            (groceryRepository.categoryOrder.value + grouped.keys + normalizedTargetGroup).distinct()
+        val reorderedItems = orderedGroupNames.flatMap { groupName -> grouped[groupName].orEmpty() }
+
+        viewModelScope.launch {
+            groceryRepository.reorderItems(reorderedItems)
         }
     }
 }

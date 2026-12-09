@@ -362,4 +362,85 @@ class GroceryListViewModelTest {
 
             assertNull(viewModel.uiState.value.lastDeletedName)
         }
+
+    @Test
+    fun testMoveItemWithinSameGroup() =
+        runTest {
+            viewModel.addItemToGroup("Fruits", "Bananas")
+            viewModel.addItemToGroup("Fruits", "Oranges")
+            viewModel.addItemToGroup("Fruits", "Grapes")
+            advanceUntilIdle()
+
+            val fruitsBefore =
+                viewModel.uiState.value.groups
+                    .first { it.name == "Fruits" }
+                    .items
+            assertEquals(listOf("Bananas", "Oranges", "Grapes"), fruitsBefore.map { it.name })
+
+            val grapesId = fruitsBefore.last().id
+            viewModel.moveItem(itemId = grapesId, targetGroup = "Fruits", targetIndexInGroup = 0)
+            advanceUntilIdle()
+
+            val fruitsAfter =
+                viewModel.uiState.value.groups
+                    .first { it.name == "Fruits" }
+                    .items
+            assertEquals(listOf("Grapes", "Bananas", "Oranges"), fruitsAfter.map { it.name })
+        }
+
+    @Test
+    fun testMoveItemAcrossGroups() =
+        runTest {
+            viewModel.addItemToGroup("Fruits", "Bananas")
+            viewModel.addItemToGroup("Dairy", "Cheese")
+            viewModel.addItemToGroup("Dairy", "Yogurt")
+            advanceUntilIdle()
+
+            val bananas =
+                viewModel.uiState.value.items
+                    .first { it.name == "Bananas" }
+            viewModel.moveItem(itemId = bananas.id, targetGroup = "Dairy", targetIndexInGroup = 1)
+            advanceUntilIdle()
+
+            val fruitsAfter =
+                viewModel.uiState.value.groups
+                    .first { it.name == "Fruits" }
+                    .items
+            assertFalse(fruitsAfter.any { it.name == "Bananas" })
+
+            val dairyAfter =
+                viewModel.uiState.value.groups
+                    .first { it.name == "Dairy" }
+                    .items
+            assertEquals(listOf("Cheese", "Bananas", "Yogurt"), dairyAfter.map { it.name })
+            assertEquals("Dairy", dairyAfter[1].group)
+        }
+
+    @Test
+    fun testMoveItemIntoEmptyGroupAndNoOpCases() =
+        runTest {
+            viewModel.addCategory("Snacks")
+            viewModel.addItemToGroup("Fruits", "Strawberries")
+            advanceUntilIdle()
+
+            val strawberries =
+                viewModel.uiState.value.items
+                    .first { it.name == "Strawberries" }
+
+            // No-op when moving to same group and same index
+            viewModel.moveItem(itemId = strawberries.id, targetGroup = "Fruits", targetIndexInGroup = 0)
+            // No-op when item ID does not exist
+            viewModel.moveItem(itemId = 99999, targetGroup = "Snacks", targetIndexInGroup = 0)
+            advanceUntilIdle()
+
+            // Move into empty group
+            viewModel.moveItem(itemId = strawberries.id, targetGroup = "Snacks", targetIndexInGroup = 0)
+            advanceUntilIdle()
+
+            val snacksAfter =
+                viewModel.uiState.value.groups
+                    .first { it.name == "Snacks" }
+                    .items
+            assertEquals(listOf("Strawberries"), snacksAfter.map { it.name })
+        }
 }

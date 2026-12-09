@@ -3,6 +3,7 @@ package com.kieling.groceries.data
 import com.kieling.groceries.data.model.GroceryItemDto
 import com.kieling.groceries.data.repository.AuthRepositoryImpl
 import com.kieling.groceries.data.repository.GroceryRepositoryImpl
+import com.kieling.groceries.domain.model.GroceryItem
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -215,5 +216,59 @@ class GroceryRepositoryImplTest {
 
             repo.renameItem(1, "New Apples")
             assertTrue(true)
+        }
+
+    @Test
+    fun testReorderItemsAndCategoriesSuccess() =
+        runTest {
+            val reorderedDtos =
+                listOf(
+                    GroceryItemDto(2, "Milk", false, "Dairy", "GK", 2000L),
+                    GroceryItemDto(1, "Apples", false, "Dairy", "GK", 1000L),
+                )
+            val mockEngine =
+                MockEngine { request ->
+                    when {
+                        request.url.encodedPath.endsWith("/items/reorder") && request.method.value == "PUT" -> {
+                            respond(
+                                content = Json.encodeToString(reorderedDtos),
+                                status = HttpStatusCode.OK,
+                                headers = headersOf("Content-Type" to listOf(ContentType.Application.Json.toString())),
+                            )
+                        }
+
+                        request.url.encodedPath.endsWith("/categories/reorder") && request.method.value == "PUT" -> {
+                            respond(
+                                content = Json.encodeToString(listOf("Dairy", "Fruits")),
+                                status = HttpStatusCode.OK,
+                                headers = headersOf("Content-Type" to listOf(ContentType.Application.Json.toString())),
+                            )
+                        }
+
+                        else -> respond("Not Found", HttpStatusCode.NotFound)
+                    }
+                }
+
+            val httpClient =
+                HttpClient(mockEngine) {
+                    install(ContentNegotiation) {
+                        json(Json { ignoreUnknownKeys = true })
+                    }
+                }
+
+            val authRepo = AuthRepositoryImpl(AuthManager())
+            val repo = GroceryRepositoryImpl(httpClient, authRepo)
+
+            repo.reorderCategories(listOf("Dairy", "Fruits"))
+            assertEquals(listOf("Dairy", "Fruits"), repo.categoryOrder.value)
+
+            val reorderedDomain =
+                listOf(
+                    GroceryItem(2, "Milk", false, "Dairy", "GK", 2000L),
+                    GroceryItem(1, "Apples", false, "Dairy", "GK", 1000L),
+                )
+            repo.reorderItems(reorderedDomain)
+            assertEquals(listOf(2, 1), repo.items.value.map { it.id })
+            assertEquals("Dairy", repo.items.value[1].group)
         }
 }

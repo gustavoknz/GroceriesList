@@ -50,6 +50,17 @@ data class RenameItemRequest(
     val newName: String,
 )
 
+@Serializable
+data class ItemOrderEntry(
+    val id: Int,
+    val group: String,
+)
+
+@Serializable
+data class ReorderItemsRequest(
+    val items: List<ItemOrderEntry>,
+)
+
 class GroceryRepositoryImpl(
     private val client: HttpClient,
     private val authRepository: AuthRepository,
@@ -188,6 +199,27 @@ class GroceryRepositoryImpl(
             _categoryOrder.value = updated
         } catch (e: Exception) {
             Logger.e(tag, "Error reordering categories", e)
+        }
+    }
+
+    override suspend fun reorderItems(reorderedItems: List<GroceryItem>) {
+        _items.value = reorderedItems
+        try {
+            val updated =
+                client
+                    .put("$baseUrl/items/reorder") {
+                        header("X-User-Id", getUserId())
+                        contentType(ContentType.Application.Json)
+                        setBody(
+                            ReorderItemsRequest(
+                                items = reorderedItems.map { ItemOrderEntry(id = it.id, group = it.group) },
+                            ),
+                        )
+                    }.body<List<GroceryItemDto>>()
+                    .map { it.toDomain() }
+            _items.value = updated
+        } catch (e: Exception) {
+            Logger.e(tag, "Error reordering items", e)
         }
     }
 

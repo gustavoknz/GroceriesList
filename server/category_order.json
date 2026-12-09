@@ -6,7 +6,13 @@
         "Dairy & Eggs",
         "Dairy & Eggs",
         "Dairy & Eggs",
+        "Dairy & Eggs",
+        "Dairy & Eggs",
         "Dairy & Eggs"
+    ],
+    "user_reorder_test": [
+        "Dairy",
+        "Produce"
     ],
     "user_a": [
         "General"

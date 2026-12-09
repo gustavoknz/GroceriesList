@@ -1,6 +1,10 @@
 package com.kieling.groceries.presentation.grocery
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -34,19 +39,32 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kieling.groceries.Logger
 import com.kieling.groceries.presentation.auth.AuthViewModel
@@ -58,6 +76,7 @@ import grocerieslist.app.shared.generated.resources.add_group_placeholder
 import grocerieslist.app.shared.generated.resources.add_item_placeholder
 import grocerieslist.app.shared.generated.resources.cancel
 import grocerieslist.app.shared.generated.resources.close
+import grocerieslist.app.shared.generated.resources.drag_to_reorder
 import grocerieslist.app.shared.generated.resources.empty_list_subtitle
 import grocerieslist.app.shared.generated.resources.empty_list_title
 import grocerieslist.app.shared.generated.resources.group_name_label
@@ -68,6 +87,7 @@ import grocerieslist.app.shared.generated.resources.save
 import grocerieslist.app.shared.generated.resources.sign_out
 import grocerieslist.app.shared.generated.resources.undo
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -164,6 +184,10 @@ fun GroceryListScreen(
                     groceryViewModel.addCategory(groupName)
                 },
                 onSearchQueryChanged = { groceryViewModel.updateSearchQuery(it) },
+                onReorderGroups = { newOrder -> groceryViewModel.reorderCategories(newOrder) },
+                onMoveItem = { itemId, targetGroup, targetIndex ->
+                    groceryViewModel.moveItem(itemId, targetGroup, targetIndex)
+                },
             )
         }
     }
@@ -183,6 +207,35 @@ fun CloseIcon(
 }
 
 @Composable
+fun DragHandleIcon(
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+) {
+    val description = stringResource(Res.string.drag_to_reorder)
+    Canvas(
+        modifier =
+            modifier
+                .size(28.dp)
+                .semantics { contentDescription = description },
+    ) {
+        val dotRadius = 1.6.dp.toPx()
+        val colOffset = 3.2.dp.toPx()
+        val rowSpacing = 4.5.dp.toPx()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        for (row in -1..1) {
+            for (col in listOf(-1, 1)) {
+                drawCircle(
+                    color = tint,
+                    radius = dotRadius,
+                    center = Offset(cx + col * colOffset, cy + row * rowSpacing),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun GroceryListContent(
     uiState: GroceryListUiState,
     modifier: Modifier = Modifier,
@@ -195,7 +248,69 @@ fun GroceryListContent(
     onAddItemToGroup: (String, String) -> Unit = { _, _ -> },
     onAddGroup: (String) -> Unit = {},
     onSearchQueryChanged: (String) -> Unit = {},
+    onReorderGroups: (List<String>) -> Unit = {},
+    onMoveItem: (Int, String, Int) -> Unit = { _, _, _ -> },
 ) {
+    val lazyListState = rememberLazyListState()
+    val dragDropState = rememberGroceryDragDropState(lazyListState)
+    val latestGroups by rememberUpdatedState(uiState.groups)
+    val hapticFeedback = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val autoScrollThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
+
+    val isSearching = uiState.searchQuery.isNotBlank()
+    val canDragGroups = !isSearching && uiState.groups.size > 1
+    val canDragItems = !isSearching && (uiState.groups.size > 1 || uiState.groups.any { it.items.size > 1 })
+
+    LaunchedEffect(isSearching) {
+        if (isSearching && dragDropState.isDragging) {
+            dragDropState.cancelDrag()
+        }
+    }
+
+    LaunchedEffect(dragDropState.draggingGroupName) {
+        if (dragDropState.draggingGroupName != null &&
+            (dragDropState.pendingGroupScrollIndex > 0 || dragDropState.pendingGroupScrollOffset > 0)
+        ) {
+            lazyListState.scrollToItem(
+                dragDropState.pendingGroupScrollIndex,
+                dragDropState.pendingGroupScrollOffset,
+            )
+            dragDropState.clearPendingGroupScroll()
+        }
+    }
+
+    LaunchedEffect(dragDropState.isDragging) {
+        if (!dragDropState.isDragging) return@LaunchedEffect
+        snapshotFlow { lazyListState.layoutInfo }
+            .collect {
+                dragDropState.onLayoutUpdated()
+            }
+    }
+
+    LaunchedEffect(dragDropState.isDragging) {
+        if (!dragDropState.isDragging) return@LaunchedEffect
+        while (isActive) {
+            val delta = dragDropState.calculateAutoScrollDelta(autoScrollThresholdPx)
+            if (delta != 0f) {
+                lazyListState.scrollBy(delta)
+                dragDropState.checkForSwaps()
+            }
+            withFrameNanos { }
+        }
+    }
+
+    val commitDrag: () -> Unit = {
+        when (val result = dragDropState.finishDrag()) {
+            is DragResult.GroupReorder -> onReorderGroups(result.groupNames)
+            is DragResult.ItemMove -> onMoveItem(result.itemId, result.targetGroup, result.targetIndexInGroup)
+            null -> Unit
+        }
+    }
+
+    val displayedGroups =
+        if (dragDropState.isDragging) dragDropState.workingGroups else uiState.groups
+
     Column(
         modifier =
             modifier
@@ -223,13 +338,14 @@ fun GroceryListContent(
         Spacer(modifier = Modifier.height(2.dp))
 
         LazyColumn(
+            state = lazyListState,
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .weight(1f),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            if (uiState.items.isEmpty() && uiState.groups.isEmpty()) {
+            if (uiState.items.isEmpty() && displayedGroups.isEmpty()) {
                 item(key = "empty_grocery_state") {
                     EmptyGroceryState(
                         modifier =
@@ -240,36 +356,210 @@ fun GroceryListContent(
                 }
             }
 
-            uiState.groups.forEach { group ->
-                item(key = "group_header_${group.name}") {
+            if (dragDropState.isDraggingGroup) {
+                item(key = "group_drag_top_spacer") {
+                    val spacerHeight = with(density) { dragDropState.groupDragTopSpacerPx.toDp() }
+                    Spacer(modifier = Modifier.height(spacerHeight))
+                }
+            }
+
+            displayedGroups.forEach { group ->
+                val isGroupDragged = dragDropState.draggingGroupName == group.name
+                item(key = groupHeaderKey(group.name)) {
+                    val baseModifier =
+                        if (isGroupDragged) {
+                            Modifier
+                                .zIndex(1f)
+                                .graphicsLayer {
+                                    translationY = dragDropState.translationYForGroup(group.name)
+                                    scaleX = 1.02f
+                                    scaleY = 1.02f
+                                }
+                        } else {
+                            Modifier.animateItem()
+                        }
+
+                    val longPressDragModifier =
+                        if (canDragGroups) {
+                            Modifier.pointerInput(group.name, canDragGroups) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        if (dragDropState.startGroupDrag(group.name, latestGroups)) {
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragDropState.onDrag(dragAmount.y)
+                                    },
+                                    onDragEnd = commitDrag,
+                                    onDragCancel = { dragDropState.cancelDrag() },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+
+                    val handleDragModifier =
+                        if (canDragGroups) {
+                            Modifier.pointerInput(group.name, canDragGroups) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        if (dragDropState.startGroupDrag(group.name, latestGroups)) {
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragDropState.onDrag(dragAmount.y)
+                                    },
+                                    onDragEnd = commitDrag,
+                                    onDragCancel = { dragDropState.cancelDrag() },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+
                     GroceryGroupHeader(
                         groupName = group.name,
                         itemCount = group.items.size,
-                        onHeaderClick = { onStartRenameGroup(group.name) },
+                        isDragging = isGroupDragged,
+                        showDragHandle = canDragGroups,
+                        modifier = baseModifier.then(longPressDragModifier),
+                        dragHandleModifier = handleDragModifier,
+                        onHeaderClick = {
+                            if (!dragDropState.isDragging) {
+                                onStartRenameGroup(group.name)
+                            }
+                        },
                         onDeleteGroup = { onDeleteGroup(group.name) },
                     )
                 }
 
-                items(group.items, key = { it.id }) { item ->
-                    GroceryItemCard(
-                        item = item,
-                        onToggle = { onToggleItem(item.id) },
-                        onItemClick = { onStartRenameItem(item) },
-                        onDelete = { onDeleteItem(item.id) },
-                    )
-                }
+                if (!dragDropState.isDraggingGroup) {
+                    items(group.items, key = { it.id }) { item ->
+                        val isItemDragged = dragDropState.draggingItemId == item.id
+                        val baseModifier =
+                            if (isItemDragged) {
+                                Modifier
+                                    .zIndex(1f)
+                                    .graphicsLayer {
+                                        translationY = dragDropState.translationYForItem(item.id)
+                                        scaleX = 1.02f
+                                        scaleY = 1.02f
+                                    }
+                            } else {
+                                Modifier.animateItem()
+                            }
 
-                // Last item of each group: borderless placeholder to add an item
-                item(key = "add_item_to_${group.name}") {
-                    var textValue by remember(group.name) { mutableStateOf("") }
+                        val longPressDragModifier =
+                            if (canDragItems) {
+                                Modifier.pointerInput(item.id, canDragItems) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            if (dragDropState.startItemDrag(item.id, latestGroups)) {
+                                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragDropState.onDrag(dragAmount.y)
+                                        },
+                                        onDragEnd = commitDrag,
+                                        onDragCancel = { dragDropState.cancelDrag() },
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            }
+
+                        val handleDragModifier =
+                            if (canDragItems) {
+                                Modifier.pointerInput(item.id, canDragItems) {
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            if (dragDropState.startItemDrag(item.id, latestGroups)) {
+                                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragDropState.onDrag(dragAmount.y)
+                                        },
+                                        onDragEnd = commitDrag,
+                                        onDragCancel = { dragDropState.cancelDrag() },
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            }
+
+                        GroceryItemCard(
+                            item = item,
+                            isDragging = isItemDragged,
+                            showDragHandle = canDragItems,
+                            modifier = baseModifier.then(longPressDragModifier),
+                            dragHandleModifier = handleDragModifier,
+                            onToggle = { onToggleItem(item.id) },
+                            onItemClick = {
+                                if (!dragDropState.isDragging) {
+                                    onStartRenameItem(item)
+                                }
+                            },
+                            onDelete = { onDeleteItem(item.id) },
+                        )
+                    }
+
+                    // Last item of each group: borderless placeholder to add an item
+                    item(key = addItemKey(group.name)) {
+                        var textValue by remember(group.name) { mutableStateOf("") }
+                        TextField(
+                            value = textValue,
+                            onValueChange = { textValue = it },
+                            modifier = Modifier.fillMaxWidth().animateItem(),
+                            placeholder = {
+                                Text(
+                                    stringResource(Res.string.add_item_placeholder),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                )
+                            },
+                            singleLine = true,
+                            colors =
+                                TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    disabledContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                ),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions =
+                                KeyboardActions(
+                                    onDone = {
+                                        if (textValue.isNotBlank()) {
+                                            onAddItemToGroup(group.name, textValue)
+                                            textValue = ""
+                                        }
+                                    },
+                                ),
+                        )
+                    }
+                }
+            }
+
+            if (!dragDropState.isDraggingGroup) {
+                // Last item in the list: borderless placeholder to add a group
+                item(key = "add_group_placeholder") {
+                    var groupText by remember { mutableStateOf("") }
                     TextField(
-                        value = textValue,
-                        onValueChange = { textValue = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        value = groupText,
+                        onValueChange = { groupText = it },
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                         placeholder = {
                             Text(
-                                stringResource(Res.string.add_item_placeholder),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                stringResource(Res.string.add_group_placeholder),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                             )
                         },
                         singleLine = true,
@@ -285,49 +575,14 @@ fun GroceryListContent(
                         keyboardActions =
                             KeyboardActions(
                                 onDone = {
-                                    if (textValue.isNotBlank()) {
-                                        onAddItemToGroup(group.name, textValue)
-                                        textValue = ""
+                                    if (groupText.isNotBlank()) {
+                                        onAddGroup(groupText)
+                                        groupText = ""
                                     }
                                 },
                             ),
                     )
                 }
-            }
-
-            // Last item in the list: borderless placeholder to add a group
-            item(key = "add_group_placeholder") {
-                var groupText by remember { mutableStateOf("") }
-                TextField(
-                    value = groupText,
-                    onValueChange = { groupText = it },
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    placeholder = {
-                        Text(
-                            stringResource(Res.string.add_group_placeholder),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                        )
-                    },
-                    singleLine = true,
-                    colors =
-                        TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions =
-                        KeyboardActions(
-                            onDone = {
-                                if (groupText.isNotBlank()) {
-                                    onAddGroup(groupText)
-                                    groupText = ""
-                                }
-                            },
-                        ),
-                )
             }
         }
     }
@@ -391,6 +646,10 @@ fun GroceryGroupHeader(
     itemCount: Int,
     onHeaderClick: () -> Unit,
     onDeleteGroup: () -> Unit,
+    modifier: Modifier = Modifier,
+    isDragging: Boolean = false,
+    showDragHandle: Boolean = false,
+    dragHandleModifier: Modifier = Modifier,
 ) {
     val categoryColors =
         listOf(
@@ -411,35 +670,51 @@ fun GroceryGroupHeader(
     Surface(
         color = categoryColors[colorIndex],
         shape = MaterialTheme.shapes.small,
+        shadowElevation = if (isDragging) 8.dp else 0.dp,
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
-                .padding(top = 1.dp)
-                .clickable(onClick = onHeaderClick),
+                .padding(top = 1.dp),
     ) {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 0.dp),
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.weight(1f),
             ) {
-                Text(
-                    text = groupName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = categoryContentColors[colorIndex],
-                )
-                Text(
-                    text = "($itemCount)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = categoryContentColors[colorIndex].copy(alpha = 0.7f),
-                )
+                if (showDragHandle) {
+                    DragHandleIcon(
+                        modifier = dragHandleModifier,
+                        tint = categoryContentColors[colorIndex].copy(alpha = 0.6f),
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .clickable(onClick = onHeaderClick),
+                ) {
+                    Text(
+                        text = groupName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = categoryContentColors[colorIndex],
+                    )
+                    Text(
+                        text = "($itemCount)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = categoryContentColors[colorIndex].copy(alpha = 0.7f),
+                    )
+                }
             }
 
             IconButton(
@@ -458,16 +733,24 @@ fun GroceryItemCard(
     onToggle: () -> Unit,
     onItemClick: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    isDragging: Boolean = false,
+    showDragHandle: Boolean = false,
+    dragHandleModifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
+        elevation =
+            CardDefaults.cardElevation(
+                defaultElevation = if (isDragging) 8.dp else 0.dp,
+            ),
         colors =
             CardDefaults.cardColors(
                 containerColor =
-                    if (item.isChecked) {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                    } else {
-                        MaterialTheme.colorScheme.surface
+                    when {
+                        isDragging -> MaterialTheme.colorScheme.surfaceVariant
+                        item.isChecked -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                        else -> MaterialTheme.colorScheme.surface
                     },
             ),
     ) {
@@ -481,9 +764,15 @@ fun GroceryItemCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.weight(1f),
             ) {
+                if (showDragHandle) {
+                    DragHandleIcon(
+                        modifier = dragHandleModifier,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                    )
+                }
                 Checkbox(
                     checked = item.isChecked,
                     onCheckedChange = { _ -> onToggle() },
@@ -491,7 +780,7 @@ fun GroceryItemCard(
                 Column(
                     modifier =
                         Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .clickable(onClick = onItemClick),
                 ) {
                     Text(
@@ -612,6 +901,13 @@ fun ItemsContentPreview() {
                                     persistentListOf(
                                         GroceryItemUi(1, "Apples", false, "Produce", "Partner"),
                                         GroceryItemUi(2, "Bananas", true, "Produce", ""),
+                                    ),
+                            ),
+                            GroceryGroupUi(
+                                name = "Dairy",
+                                items =
+                                    persistentListOf(
+                                        GroceryItemUi(3, "Milk", false, "Dairy", "Partner"),
                                     ),
                             ),
                         ),

@@ -1,7 +1,9 @@
 package com.kieling.groceries
 
 import com.kieling.groceries.model.AddItemRequest
+import com.kieling.groceries.model.ItemOrderEntry
 import com.kieling.groceries.model.RenameGroupRequest
+import com.kieling.groceries.model.ReorderItemsRequest
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -146,5 +148,67 @@ class ApplicationTest {
             val body = renameResponse.bodyAsText()
             assertTrue(body.contains("Dairy & Eggs"))
             assertFalse(body.contains("\"group\":\"Dairy\""))
+        }
+
+    @Test
+    fun testReorderItemsAndCategories() =
+        testApplication {
+            application {
+                module()
+            }
+            val client =
+                createClient {
+                    install(ContentNegotiation) {
+                        json()
+                    }
+                }
+            val userId = "user_reorder_test"
+            client.post("/items") {
+                header("X-User-Id", userId)
+                contentType(ContentType.Application.Json)
+                setBody(AddItemRequest(name = "Apples", group = "Produce"))
+            }
+            client.post("/items") {
+                header("X-User-Id", userId)
+                contentType(ContentType.Application.Json)
+                setBody(AddItemRequest(name = "Bananas", group = "Produce"))
+            }
+            client.post("/items") {
+                header("X-User-Id", userId)
+                contentType(ContentType.Application.Json)
+                setBody(AddItemRequest(name = "Milk", group = "Dairy"))
+            }
+
+            // Reorder categories: Dairy before Produce
+            val catReorderResponse =
+                client.put("/categories/reorder") {
+                    header("X-User-Id", userId)
+                    contentType(ContentType.Application.Json)
+                    setBody(listOf("Dairy", "Produce"))
+                }
+            assertEquals(HttpStatusCode.OK, catReorderResponse.status)
+            assertTrue(catReorderResponse.bodyAsText().indexOf("Dairy") < catReorderResponse.bodyAsText().indexOf("Produce"))
+
+            // Reorder items: Milk(3), Bananas(2) in Dairy, Apples(1) in Produce
+            val itemsReorderResponse =
+                client.put("/items/reorder") {
+                    header("X-User-Id", userId)
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        ReorderItemsRequest(
+                            items =
+                                listOf(
+                                    ItemOrderEntry(id = 3, group = "Dairy"),
+                                    ItemOrderEntry(id = 2, group = "Dairy"),
+                                    ItemOrderEntry(id = 1, group = "Produce"),
+                                ),
+                        ),
+                    )
+                }
+            assertEquals(HttpStatusCode.OK, itemsReorderResponse.status)
+            val reorderedBody = itemsReorderResponse.bodyAsText()
+            assertTrue(reorderedBody.indexOf("Milk") < reorderedBody.indexOf("Bananas"))
+            assertTrue(reorderedBody.indexOf("Bananas") < reorderedBody.indexOf("Apples"))
+            assertTrue(reorderedBody.contains("\"name\":\"Bananas\""))
         }
 }

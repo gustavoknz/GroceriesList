@@ -4,6 +4,7 @@ import com.kieling.groceries.domain.model.GroceryItem
 import com.kieling.groceries.model.AddItemRequest
 import com.kieling.groceries.model.RenameGroupRequest
 import com.kieling.groceries.model.RenameItemRequest
+import com.kieling.groceries.model.ReorderItemsRequest
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.http.content.staticResources
 import io.ktor.server.request.receive
@@ -92,7 +93,7 @@ private fun saveUserItemsLocked() {
 
 private fun saveCategoryOrdersLocked() {
     try {
-        dataFile.writeText(json.encodeToString(userCategoryOrderMap.toMap()))
+        categoryOrderFile.writeText(json.encodeToString(userCategoryOrderMap.toMap()))
     } catch (e: Exception) {
         System.err.println("Failed to save categories file: ${e.message}")
     }
@@ -252,6 +253,44 @@ fun Route.groceryRoutes() {
                     }
                 }
                 saveUserItemsLocked()
+                list.toList()
+            }
+        call.respond(updated)
+    }
+    put("/items/reorder") {
+        val request = call.receive<ReorderItemsRequest>()
+        val userId = call.getUserId()
+        val updated =
+            synchronized(dataLock) {
+                val list = userItemsMap.getOrPut(userId) { defaultItems.toMutableList() }
+                val categories = userCategoryOrderMap.getOrPut(userId) { defaultCategories.toMutableList() }
+                val byId = list.associateBy { it.id }
+                val reordered = mutableListOf<GroceryItem>()
+                val seen = mutableSetOf<Int>()
+                var categoriesChanged = false
+
+                request.items.forEach { entry ->
+                    val existing = byId[entry.id]
+                    if (existing != null && seen.add(entry.id)) {
+                        val targetGroup = entry.group.trim().ifBlank { "General" }
+                        reordered.add(existing.copy(group = targetGroup))
+                        if (!categories.contains(targetGroup)) {
+                            categories.add(targetGroup)
+                            categoriesChanged = true
+                        }
+                    }
+                }
+                list.forEach { item ->
+                    if (seen.add(item.id)) {
+                        reordered.add(item)
+                    }
+                }
+                list.clear()
+                list.addAll(reordered)
+                saveUserItemsLocked()
+                if (categoriesChanged) {
+                    saveCategoryOrdersLocked()
+                }
                 list.toList()
             }
         call.respond(updated)

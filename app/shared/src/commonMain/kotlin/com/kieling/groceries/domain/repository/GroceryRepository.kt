@@ -21,6 +21,8 @@ interface GroceryRepository {
 
     suspend fun reorderCategories(newOrder: List<String>)
 
+    suspend fun reorderItems(reorderedItems: List<GroceryItem>)
+
     suspend fun toggleItem(id: Int)
 
     suspend fun deleteItem(id: Int)

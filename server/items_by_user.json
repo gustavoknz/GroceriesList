@@ -77,6 +77,50 @@
             "group": "Dairy & Eggs",
             "addedBy": "user_rename_test",
             "createdAt": 1796576658071
+        },
+        {
+            "id": 12,
+            "name": "Milk",
+            "group": "Dairy & Eggs",
+            "addedBy": "user_rename_test",
+            "createdAt": 1796857499652
+        },
+        {
+            "id": 13,
+            "name": "Milk",
+            "group": "Dairy & Eggs",
+            "addedBy": "user_rename_test",
+            "createdAt": 1796857650300
+        }
+    ],
+    "user_reorder_test": [
+        {
+            "id": 3,
+            "name": "Milk",
+            "group": "Dairy",
+            "addedBy": "user_reorder_test",
+            "createdAt": 1796857499674
+        },
+        {
+            "id": 2,
+            "name": "Bananas",
+            "group": "Dairy",
+            "addedBy": "user_reorder_test",
+            "createdAt": 1796857499671
+        },
+        {
+            "id": 1,
+            "name": "Apples",
+            "group": "Produce",
+            "addedBy": "user_reorder_test",
+            "createdAt": 1796857499668
+        },
+        {
+            "id": 4,
+            "name": "Bananas",
+            "group": "Produce",
+            "addedBy": "user_reorder_test",
+            "createdAt": 1796857650320
         }
     ],
     "user_a": [
