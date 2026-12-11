@@ -16,8 +16,12 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -87,6 +91,7 @@ class GroceryRepositoryImpl(
                 } else {
                     pollingJob?.cancel()
                     _items.value = emptyList()
+                    _categoryOrder.value = emptyList()
                 }
             }
         }
@@ -104,23 +109,41 @@ class GroceryRepositoryImpl(
                     delay(currentDelay)
                     val itemsSuccess = refreshItemsSilently()
                     val categoriesSuccess = refreshCategoriesSilently()
-                    if (itemsSuccess && categoriesSuccess) {
-                        currentDelay = basePollingDelay
-                    } else {
-                        currentDelay = (currentDelay * 2).coerceAtMost(maxPollingDelay)
-                    }
+                    currentDelay =
+                        if (itemsSuccess && categoriesSuccess) {
+                            basePollingDelay
+                        } else {
+                            (currentDelay * 2).coerceAtMost(maxPollingDelay)
+                        }
                 }
             }
+    }
+
+    private suspend inline fun <reified T> executeAuthenticated(
+        crossinline requestBlock: suspend (bearerHeader: String?) -> HttpResponse,
+    ): T {
+        val initialToken = authRepository.getIdToken(forceRefresh = false)
+        var response = requestBlock(initialToken?.takeIf { it.isNotBlank() }?.let { "Bearer $it" })
+        if (response.status == HttpStatusCode.Unauthorized && authRepository.currentUser.value != null) {
+            val refreshedToken = authRepository.getIdToken(forceRefresh = true)
+            if (!refreshedToken.isNullOrBlank() && refreshedToken != initialToken) {
+                response = requestBlock("Bearer $refreshedToken")
+            }
+        }
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException("HTTP ${response.status.value}: ${response.status.description}")
+        }
+        return response.body()
     }
 
     private suspend fun refreshItemsSilently(): Boolean =
         try {
             val fetched =
-                client
-                    .get("$baseUrl/items") {
-                        header("X-User-Id", getUserId())
-                    }.body<List<GroceryItemDto>>()
-                    .map { it.toDomain() }
+                executeAuthenticated<List<GroceryItemDto>> { authHeader ->
+                    client.get("$baseUrl/items") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
+                    }
+                }.map { it.toDomain() }
             _items.value = fetched
             true
         } catch (e: Exception) {
@@ -136,10 +159,11 @@ class GroceryRepositoryImpl(
     private suspend fun refreshCategoriesSilently(): Boolean =
         try {
             val fetched =
-                client
-                    .get("$baseUrl/categories") {
-                        header("X-User-Id", getUserId())
-                    }.body<List<String>>()
+                executeAuthenticated<List<String>> { authHeader ->
+                    client.get("$baseUrl/categories") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
+                    }
+                }
             _categoryOrder.value = fetched
             true
         } catch (e: Exception) {
@@ -148,20 +172,20 @@ class GroceryRepositoryImpl(
             false
         }
 
-    override suspend fun getCategories(): List<String> {
+    override suspend fun getCategories(): List<String> =
         try {
             val fetched =
-                client
-                    .get("$baseUrl/categories") {
-                        header("X-User-Id", getUserId())
-                    }.body<List<String>>()
+                executeAuthenticated<List<String>> { authHeader ->
+                    client.get("$baseUrl/categories") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
+                    }
+                }
             _categoryOrder.value = fetched
-            return fetched
+            fetched
         } catch (e: Exception) {
             Logger.e(tag, "Error getting categories", e)
-            return _categoryOrder.value
+            _categoryOrder.value
         }
-    }
 
     override suspend fun addCategory(name: String) {
         val trimmed = name.trim()
@@ -174,12 +198,13 @@ class GroceryRepositoryImpl(
 
         try {
             val updated =
-                client
-                    .post("$baseUrl/categories") {
-                        header("X-User-Id", getUserId())
+                executeAuthenticated<List<String>> { authHeader ->
+                    client.post("$baseUrl/categories") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
                         contentType(ContentType.Application.Json)
                         setBody(mapOf("name" to trimmed))
-                    }.body<List<String>>()
+                    }
+                }
             _categoryOrder.value = updated
         } catch (e: Exception) {
             Logger.e(tag, "Error adding category: $trimmed", e)
@@ -190,12 +215,13 @@ class GroceryRepositoryImpl(
         _categoryOrder.value = newOrder
         try {
             val updated =
-                client
-                    .put("$baseUrl/categories/reorder") {
-                        header("X-User-Id", getUserId())
+                executeAuthenticated<List<String>> { authHeader ->
+                    client.put("$baseUrl/categories/reorder") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
                         contentType(ContentType.Application.Json)
                         setBody(newOrder)
-                    }.body<List<String>>()
+                    }
+                }
             _categoryOrder.value = updated
         } catch (e: Exception) {
             Logger.e(tag, "Error reordering categories", e)
@@ -206,17 +232,17 @@ class GroceryRepositoryImpl(
         _items.value = reorderedItems
         try {
             val updated =
-                client
-                    .put("$baseUrl/items/reorder") {
-                        header("X-User-Id", getUserId())
+                executeAuthenticated<List<GroceryItemDto>> { authHeader ->
+                    client.put("$baseUrl/items/reorder") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
                         contentType(ContentType.Application.Json)
                         setBody(
                             ReorderItemsRequest(
                                 items = reorderedItems.map { ItemOrderEntry(id = it.id, group = it.group) },
                             ),
                         )
-                    }.body<List<GroceryItemDto>>()
-                    .map { it.toDomain() }
+                    }
+                }.map { it.toDomain() }
             _items.value = updated
         } catch (e: Exception) {
             Logger.e(tag, "Error reordering items", e)
@@ -229,11 +255,11 @@ class GroceryRepositoryImpl(
         scope.launch {
             try {
                 val fetched =
-                    client
-                        .get("$baseUrl/items") {
-                            header("X-User-Id", getUserId())
-                        }.body<List<GroceryItemDto>>()
-                        .map { it.toDomain() }
+                    executeAuthenticated<List<GroceryItemDto>> { authHeader ->
+                        client.get("$baseUrl/items") {
+                            authHeader?.let { header(HttpHeaders.Authorization, it) }
+                        }
+                    }.map { it.toDomain() }
                 _items.value = fetched
             } catch (e: Exception) {
                 Logger.e(tag, "Error refreshing items", e)
@@ -241,21 +267,20 @@ class GroceryRepositoryImpl(
         }
     }
 
-    override suspend fun getItems(): List<GroceryItem> {
+    override suspend fun getItems(): List<GroceryItem> =
         try {
             val fetched =
-                client
-                    .get("$baseUrl/items") {
-                        header("X-User-Id", getUserId())
-                    }.body<List<GroceryItemDto>>()
-                    .map { it.toDomain() }
+                executeAuthenticated<List<GroceryItemDto>> { authHeader ->
+                    client.get("$baseUrl/items") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
+                    }
+                }.map { it.toDomain() }
             _items.value = fetched
-            return fetched
+            fetched
         } catch (e: Exception) {
             Logger.e(tag, "Error getting items", e)
-            return _items.value
+            _items.value
         }
-    }
 
     override suspend fun addItem(
         name: String,
@@ -284,13 +309,13 @@ class GroceryRepositoryImpl(
 
         try {
             val updated =
-                client
-                    .post("$baseUrl/items") {
-                        header("X-User-Id", userId)
+                executeAuthenticated<List<GroceryItemDto>> { authHeader ->
+                    client.post("$baseUrl/items") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
                         contentType(ContentType.Application.Json)
                         setBody(AddItemRequest(trimmed, targetGroup, author, timestamp))
-                    }.body<List<GroceryItemDto>>()
-                    .map { it.toDomain() }
+                    }
+                }.map { it.toDomain() }
             _items.value = updated
         } catch (e: Exception) {
             Logger.e(tag, "Error adding item: $trimmed", e)
@@ -303,11 +328,11 @@ class GroceryRepositoryImpl(
 
         try {
             val updated =
-                client
-                    .post("$baseUrl/items/$id/toggle") {
-                        header("X-User-Id", getUserId())
-                    }.body<List<GroceryItemDto>>()
-                    .map { it.toDomain() }
+                executeAuthenticated<List<GroceryItemDto>> { authHeader ->
+                    client.post("$baseUrl/items/$id/toggle") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
+                    }
+                }.map { it.toDomain() }
             _items.value = updated
         } catch (e: Exception) {
             Logger.e(tag, "Error toggling item: $id", e)
@@ -320,11 +345,11 @@ class GroceryRepositoryImpl(
 
         try {
             val updated =
-                client
-                    .delete("$baseUrl/items/$id") {
-                        header("X-User-Id", getUserId())
-                    }.body<List<GroceryItemDto>>()
-                    .map { it.toDomain() }
+                executeAuthenticated<List<GroceryItemDto>> { authHeader ->
+                    client.delete("$baseUrl/items/$id") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
+                    }
+                }.map { it.toDomain() }
             _items.value = updated
         } catch (e: Exception) {
             Logger.e(tag, "Error deleting item: $id", e)
@@ -340,13 +365,13 @@ class GroceryRepositoryImpl(
 
         try {
             val updated =
-                client
-                    .put("$baseUrl/groups/rename") {
-                        header("X-User-Id", getUserId())
+                executeAuthenticated<List<GroceryItemDto>> { authHeader ->
+                    client.put("$baseUrl/groups/rename") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
                         contentType(ContentType.Application.Json)
                         setBody(RenameGroupRequest(oldName, trimmed))
-                    }.body<List<GroceryItemDto>>()
-                    .map { it.toDomain() }
+                    }
+                }.map { it.toDomain() }
             _items.value = updated
         } catch (e: Exception) {
             Logger.e(tag, "Error renaming group: $oldName -> $trimmed", e)
@@ -365,13 +390,13 @@ class GroceryRepositoryImpl(
 
         try {
             val updated =
-                client
-                    .put("$baseUrl/items/$id/rename") {
-                        header("X-User-Id", getUserId())
+                executeAuthenticated<List<GroceryItemDto>> { authHeader ->
+                    client.put("$baseUrl/items/$id/rename") {
+                        authHeader?.let { header(HttpHeaders.Authorization, it) }
                         contentType(ContentType.Application.Json)
                         setBody(RenameItemRequest(trimmed))
-                    }.body<List<GroceryItemDto>>()
-                    .map { it.toDomain() }
+                    }
+                }.map { it.toDomain() }
             _items.value = updated
         } catch (e: Exception) {
             Logger.e(tag, "Error renaming item: $id -> $trimmed", e)

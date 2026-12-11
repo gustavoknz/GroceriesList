@@ -5,6 +5,110 @@
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <title>GroceriesList</title>
     <link href="styles.css" rel="stylesheet" type="text/css">
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            createUserWithEmailAndPassword,
+            onAuthStateChanged,
+            signInWithEmailAndPassword,
+            signInWithPopup,
+            signOut
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAO_IHK-zAViFZiAjS3Gyx2O5QEeXrKP6s",
+            authDomain: "groceries-list-85bd5.firebaseapp.com",
+            projectId: "groceries-list-85bd5",
+            storageBucket: "groceries-list-85bd5.firebasestorage.app",
+            messagingSenderId: "1017859145345"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const googleProvider = new GoogleAuthProvider();
+
+        window.groceriesFirebaseAuth = {
+            onAuthStateChanged(callback) {
+                return onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        callback(
+                            true,
+                            user.uid || "",
+                            user.email || "",
+                            user.displayName || "",
+                            user.photoURL || ""
+                        );
+                    } else {
+                        callback(false, "", "", "", "");
+                    }
+                });
+            },
+            signInWithGoogle(onSuccess, onError) {
+                signInWithPopup(auth, googleProvider)
+                    .then((result) => {
+                        const user = result.user;
+                        onSuccess(
+                            user.uid || "",
+                            user.email || "",
+                            user.displayName || "",
+                            user.photoURL || ""
+                        );
+                    })
+                    .catch((error) => {
+                        onError(error?.message || "Google Sign-In failed");
+                    });
+            },
+            signInWithEmail(email, password, onSuccess, onError) {
+                signInWithEmailAndPassword(auth, email, password)
+                    .then((result) => {
+                        const user = result.user;
+                        onSuccess(
+                            user.uid || "",
+                            user.email || "",
+                            user.displayName || "",
+                            user.photoURL || ""
+                        );
+                    })
+                    .catch((error) => {
+                        onError(error?.message || "Email Sign-In failed");
+                    });
+            },
+            signUpWithEmail(email, password, onSuccess, onError) {
+                createUserWithEmailAndPassword(auth, email, password)
+                    .then((result) => {
+                        const user = result.user;
+                        onSuccess(
+                            user.uid || "",
+                            user.email || "",
+                            user.displayName || "",
+                            user.photoURL || ""
+                        );
+                    })
+                    .catch((error) => {
+                        onError(error?.message || "Email Sign-Up failed");
+                    });
+            },
+            signOut(onSuccess, onError) {
+                signOut(auth)
+                    .then(() => onSuccess())
+                    .catch((error) => onError(error?.message || "Sign-Out failed"));
+            },
+            getIdToken(forceRefresh, onSuccess, onError) {
+                const user = auth.currentUser;
+                if (!user) {
+                    onSuccess("");
+                    return;
+                }
+                user.getIdToken(forceRefresh)
+                    .then((token) => onSuccess(token || ""))
+                    .catch((error) => onError(error?.message || "Failed to get ID token"));
+            }
+        };
+
+        window.dispatchEvent(new CustomEvent("groceries-firebase-ready"));
+    </script>
 </head>
 <body style="text-align: center; align-content: center">
 <svg height="40" role="presentation" viewBox="0 0 50 50" width="40" xmlns="http://www.w3.org/2000/svg">

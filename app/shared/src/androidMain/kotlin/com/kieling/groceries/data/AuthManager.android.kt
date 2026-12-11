@@ -266,4 +266,16 @@ actual class AuthManager actual constructor() {
             Logger.e(tag, "Sign-out failed", e)
         }
     }
+
+    actual suspend fun getIdToken(forceRefresh: Boolean): String? =
+        try {
+            firebaseAuth
+                ?.currentUser
+                ?.getIdToken(forceRefresh)
+                ?.await()
+                ?.token
+        } catch (e: Exception) {
+            Logger.e(tag, "Failed to get Firebase ID token", e)
+            null
+        }
 }

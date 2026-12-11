@@ -29,4 +29,6 @@ class AuthRepositoryImpl(
     override suspend fun signOut() {
         authManager.signOut()
     }
+
+    override suspend fun getIdToken(forceRefresh: Boolean): String? = authManager.getIdToken(forceRefresh)
 }

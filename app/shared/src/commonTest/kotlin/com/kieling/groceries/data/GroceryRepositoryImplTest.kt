@@ -271,4 +271,88 @@ class GroceryRepositoryImplTest {
             assertEquals(listOf(2, 1), repo.items.value.map { it.id })
             assertEquals("Dairy", repo.items.value[1].group)
         }
+
+    @Test
+    fun testSendsBearerTokenAndRefreshesOnUnauthorized() =
+        runTest {
+            var tokenFetchCount = 0
+            val authHeadersSeen = mutableListOf<String?>()
+            val fakeAuthRepo =
+                object : com.kieling.groceries.domain.repository.AuthRepository {
+                    private val userFlow =
+                        kotlinx.coroutines.flow.MutableStateFlow<com.kieling.groceries.domain.model.AuthUser?>(
+                            com.kieling.groceries.domain.model.AuthUser(
+                                uid = "firebase-uid-123",
+                                email = "user@example.com",
+                                displayName = "User",
+                                photoUrl = null,
+                            ),
+                        )
+                    override val currentUser = userFlow
+
+                    override suspend fun signInWithGoogle() = Result.success(userFlow.value!!)
+
+                    override suspend fun signInWithEmail(
+                        email: String,
+                        password: String,
+                    ) = Result.success(userFlow.value!!)
+
+                    override suspend fun signUpWithEmail(
+                        email: String,
+                        password: String,
+                    ) = Result.success(userFlow.value!!)
+
+                    override suspend fun signOut() {
+                        userFlow.value = null
+                    }
+
+                    override suspend fun getIdToken(forceRefresh: Boolean): String {
+                        tokenFetchCount++
+                        return if (forceRefresh) "fresh-jwt-token" else "expired-jwt-token"
+                    }
+                }
+
+            val itemsPayload = listOf(GroceryItemDto(1, "Apples", false, "Fruits", "User", 1000L))
+            val mockEngine =
+                MockEngine { request ->
+                    val authHeader = request.headers[io.ktor.http.HttpHeaders.Authorization]
+                    authHeadersSeen.add(authHeader)
+                    when {
+                        authHeader == "Bearer expired-jwt-token" -> {
+                            respond("Unauthorized", HttpStatusCode.Unauthorized)
+                        }
+                        request.url.encodedPath.endsWith("/items") -> {
+                            respond(
+                                content = Json.encodeToString(itemsPayload),
+                                status = HttpStatusCode.OK,
+                                headers = headersOf("Content-Type" to listOf(ContentType.Application.Json.toString())),
+                            )
+                        }
+                        request.url.encodedPath.endsWith("/categories") -> {
+                            respond(
+                                content = Json.encodeToString(listOf("Fruits")),
+                                status = HttpStatusCode.OK,
+                                headers = headersOf("Content-Type" to listOf(ContentType.Application.Json.toString())),
+                            )
+                        }
+                        else -> respond("Not Found", HttpStatusCode.NotFound)
+                    }
+                }
+
+            val httpClient =
+                HttpClient(mockEngine) {
+                    install(ContentNegotiation) {
+                        json(Json { ignoreUnknownKeys = true })
+                    }
+                }
+
+            val repo = GroceryRepositoryImpl(httpClient, fakeAuthRepo)
+            val items = repo.getItems()
+
+            assertEquals(1, items.size)
+            assertEquals("Apples", items[0].name)
+            assertTrue(authHeadersSeen.contains("Bearer expired-jwt-token"))
+            assertTrue(authHeadersSeen.contains("Bearer fresh-jwt-token"))
+            assertTrue(tokenFetchCount >= 2)
+        }
 }

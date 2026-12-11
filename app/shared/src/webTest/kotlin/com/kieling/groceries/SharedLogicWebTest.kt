@@ -3,7 +3,6 @@ package com.kieling.groceries
 import com.kieling.groceries.data.AuthManager
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -26,16 +25,11 @@ class SharedLogicWebTest {
     }
 
     @Test
-    fun testWebAuthManagerFlow() =
+    fun testWebAuthManagerWithoutBridge() =
         runTest {
             val authManager = AuthManager()
-            val result = authManager.signInWithEmail("webuser@example.com", "password123")
-            assertTrue(result.isSuccess)
-
-            val user = result.getOrNull()
-            assertNotNull(user)
-            assertEquals("webuser@example.com", user.email)
-            assertEquals("webuser", user.displayName)
+            assertNull(authManager.currentUser.value)
+            assertNull(authManager.getIdToken())
 
             authManager.signOut()
             assertNull(authManager.currentUser.value)

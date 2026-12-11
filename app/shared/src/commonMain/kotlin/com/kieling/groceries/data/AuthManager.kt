@@ -19,4 +19,6 @@ expect class AuthManager() {
     ): Result<AuthUser>
 
     suspend fun signOut()
+
+    suspend fun getIdToken(forceRefresh: Boolean = false): String?
 }

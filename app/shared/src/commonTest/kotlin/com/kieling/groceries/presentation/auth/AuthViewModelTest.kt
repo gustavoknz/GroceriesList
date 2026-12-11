@@ -66,6 +66,10 @@ class FakeAuthRepository : AuthRepository {
     override suspend fun signOut() {
         _currentUser.value = null
     }
+
+    override suspend fun getIdToken(forceRefresh: Boolean): String? =
+        _currentUser.value
+            ?.let { "fake-token-${it.uid}" }
 }
 
 class AuthViewModelTest {
