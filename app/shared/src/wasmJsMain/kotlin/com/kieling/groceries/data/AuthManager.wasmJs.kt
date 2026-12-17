@@ -16,7 +16,7 @@ private fun isFirebaseBridgeReadyWasm(): Boolean = js("typeof window !== 'undefi
 @OptIn(ExperimentalWasmJsInterop::class)
 private fun registerFirebaseReadyListenerWasm(onReady: () -> Unit): Unit =
     js(
-        "if (typeof window !== 'undefined') { window.addEventListener('groceries-firebase-ready', () => onReady(), { once: true }); }",
+        "{ if (typeof window !== 'undefined') { window.addEventListener('groceries-firebase-ready', () => onReady(), { once: true }); } }",
     )
 
 @OptIn(ExperimentalWasmJsInterop::class)
