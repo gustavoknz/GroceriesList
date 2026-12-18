@@ -9,6 +9,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.routing.routing
+import org.slf4j.LoggerFactory
 
 fun main() {
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
@@ -21,12 +22,18 @@ fun Application.module(
     firebaseProjectId: String = resolveFirebaseProjectId(),
     customJwtVerifier: JWTVerifier? = null,
 ) {
+    val logger = LoggerFactory.getLogger("com.kieling.groceries.Application")
     val resolvedStorage = storage ?: SqlGroceryStorage(DatabaseFactory.createDataSource())
     if (storage == null && resolvedStorage is java.io.Closeable) {
         monitor.subscribe(ApplicationStopped) {
             runCatching { resolvedStorage.close() }
         }
     }
+    logger.info(
+        "Groceries server started (storage={}, firebaseProjectId={})",
+        resolvedStorage::class.simpleName,
+        firebaseProjectId,
+    )
 
     install(ContentNegotiation) {
         json()

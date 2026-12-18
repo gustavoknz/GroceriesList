@@ -10,6 +10,7 @@ import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.sql.Connection
+import java.sql.SQLException
 import javax.sql.DataSource
 
 interface GroceryStorage {
@@ -73,10 +74,38 @@ data class JdbcConnectionConfig(
 object DatabaseFactory {
     private val logger = LoggerFactory.getLogger(DatabaseFactory::class.java)
 
+    private fun decodeUserInfoPart(raw: String): String = URLDecoder.decode(raw.replace("+", "%2B"), StandardCharsets.UTF_8)
+
+    private fun appendSslModeIfMissing(
+        jdbcUrl: String,
+        pgSslMode: String?,
+    ): String {
+        val queryStart = jdbcUrl.indexOf('?')
+        val query = if (queryStart >= 0) jdbcUrl.substring(queryStart + 1) else ""
+        val hasSslParam =
+            query
+                .split('&')
+                .any { param ->
+                    val key = param.substringBefore('=').lowercase()
+                    key == "sslmode" || key == "ssl"
+                }
+        if (hasSslParam) return jdbcUrl
+
+        val resolvedSslMode = pgSslMode?.trim()?.takeIf { it.isNotBlank() } ?: "prefer"
+        val separator =
+            when {
+                queryStart >= 0 && query.isNotEmpty() -> "&"
+                queryStart >= 0 -> ""
+                else -> "?"
+            }
+        return "$jdbcUrl${separator}sslmode=$resolvedSslMode"
+    }
+
     fun resolveConfig(
         databaseUrl: String? = System.getenv("DATABASE_URL"),
         databaseUser: String? = System.getenv("DATABASE_USER"),
         databasePassword: String? = System.getenv("DATABASE_PASSWORD"),
+        pgSslMode: String? = System.getenv("PGSSLMODE"),
     ): JdbcConnectionConfig {
         val rawUrl = databaseUrl?.trim().orEmpty()
         if (rawUrl.isBlank()) {
@@ -92,13 +121,11 @@ object DatabaseFactory {
         }
 
         if (rawUrl.startsWith("jdbc:")) {
-            val driver =
-                when {
-                    rawUrl.startsWith("jdbc:h2:") -> "org.h2.Driver"
-                    else -> "org.postgresql.Driver"
-                }
+            val isH2 = rawUrl.startsWith("jdbc:h2:")
+            val driver = if (isH2) "org.h2.Driver" else "org.postgresql.Driver"
+            val finalUrl = if (isH2) rawUrl else appendSslModeIfMissing(rawUrl, pgSslMode)
             return JdbcConnectionConfig(
-                jdbcUrl = rawUrl,
+                jdbcUrl = finalUrl,
                 username = databaseUser,
                 password = databasePassword,
                 driverClassName = driver,
@@ -117,16 +144,17 @@ object DatabaseFactory {
         var parsedPassword: String? = databasePassword
         if (!userInfo.isNullOrBlank()) {
             val parts = userInfo.split(":", limit = 2)
-            parsedUser = URLDecoder.decode(parts[0], StandardCharsets.UTF_8)
+            parsedUser = decodeUserInfoPart(parts[0])
             if (parts.size > 1) {
-                parsedPassword = URLDecoder.decode(parts[1], StandardCharsets.UTF_8)
+                parsedPassword = decodeUserInfoPart(parts[1])
             }
         }
         val host = uri.host ?: throw IllegalArgumentException("Invalid DATABASE_URL host")
         val portPart = if (uri.port != -1) ":${uri.port}" else ""
         val pathPart = uri.rawPath.orEmpty()
         val queryPart = uri.rawQuery?.let { "?$it" }.orEmpty()
-        val jdbcUrl = "jdbc:postgresql://$host$portPart$pathPart$queryPart"
+        val baseJdbcUrl = "jdbc:postgresql://$host$portPart$pathPart$queryPart"
+        val jdbcUrl = appendSslModeIfMissing(baseJdbcUrl, pgSslMode)
 
         return JdbcConnectionConfig(
             jdbcUrl = jdbcUrl,
@@ -136,9 +164,17 @@ object DatabaseFactory {
         )
     }
 
+    private fun redactUrlForLog(jdbcUrl: String): String = jdbcUrl.replace(Regex("(?i)(password=)[^&;]*"), "$1***")
+
     fun createDataSource(config: JdbcConnectionConfig = resolveConfig()): HikariDataSource {
+        logger.info(
+            "Initializing database connection pool (driver={}, url={})",
+            config.driverClassName,
+            redactUrlForLog(config.jdbcUrl),
+        )
         val hikariConfig =
             HikariConfig().apply {
+                poolName = "GroceriesHikariPool"
                 jdbcUrl = config.jdbcUrl
                 driverClassName = config.driverClassName
                 if (!config.username.isNullOrBlank()) {
@@ -149,6 +185,10 @@ object DatabaseFactory {
                 }
                 maximumPoolSize = 5
                 minimumIdle = 1
+                connectionTimeout = 30_000
+                idleTimeout = 180_000
+                maxLifetime = 600_000
+                initializationFailTimeout = 30_000
                 isAutoCommit = true
             }
         return HikariDataSource(hikariConfig)
@@ -572,15 +612,42 @@ class SqlGroceryStorage(
                         if (rs.next()) rs.getInt("next_pos") else 0
                     }
                 }
-        conn
-            .prepareStatement(
-                "INSERT INTO grocery_categories (user_id, name, position) VALUES (?, ?, ?)",
-            ).use { stmt ->
-                stmt.setString(1, userId)
-                stmt.setString(2, name)
-                stmt.setInt(3, nextPos)
-                stmt.executeUpdate()
+        val isPostgres = conn.metaData.databaseProductName.equals("PostgreSQL", ignoreCase = true)
+        if (isPostgres) {
+            conn
+                .prepareStatement(
+                    """
+                    INSERT INTO grocery_categories (user_id, name, position)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT (user_id, name) DO NOTHING
+                    """.trimIndent(),
+                ).use { stmt ->
+                    stmt.setString(1, userId)
+                    stmt.setString(2, name)
+                    stmt.setInt(3, nextPos)
+                    stmt.executeUpdate()
+                }
+        } else {
+            val savepoint = conn.setSavepoint()
+            try {
+                conn
+                    .prepareStatement(
+                        "INSERT INTO grocery_categories (user_id, name, position) VALUES (?, ?, ?)",
+                    ).use { stmt ->
+                        stmt.setString(1, userId)
+                        stmt.setString(2, name)
+                        stmt.setInt(3, nextPos)
+                        stmt.executeUpdate()
+                    }
+                conn.releaseSavepoint(savepoint)
+            } catch (e: SQLException) {
+                if (e.sqlState == "23505") {
+                    conn.rollback(savepoint)
+                } else {
+                    throw e
+                }
             }
+        }
     }
 
     private fun nextItemPosition(

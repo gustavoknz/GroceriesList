@@ -286,8 +286,100 @@ class ApplicationTest {
         assertEquals("p@ss", postgresCfg.password)
         assertEquals("org.postgresql.Driver", postgresCfg.driverClassName)
 
+        val defaultSslCfg =
+            DatabaseFactory.resolveConfig(
+                databaseUrl = "postgresql://renderuser:ab+cd%3D@dpg-123.oregon-postgres.render.com/groceries",
+            )
+        assertEquals(
+            "jdbc:postgresql://dpg-123.oregon-postgres.render.com/groceries?sslmode=prefer",
+            defaultSslCfg.jdbcUrl,
+        )
+        assertEquals("renderuser", defaultSslCfg.username)
+        assertEquals("ab+cd=", defaultSslCfg.password)
+        assertEquals("org.postgresql.Driver", defaultSslCfg.driverClassName)
+
+        val customSslCfg =
+            DatabaseFactory.resolveConfig(
+                databaseUrl = "postgresql://user:pass@db.example.com:5432/groceries?application_name=groceries",
+                pgSslMode = "verify-full",
+            )
+        assertEquals(
+            "jdbc:postgresql://db.example.com:5432/groceries?application_name=groceries&sslmode=verify-full",
+            customSslCfg.jdbcUrl,
+        )
+
+        val jdbcCfg =
+            DatabaseFactory.resolveConfig(
+                databaseUrl = "jdbc:postgresql://localhost:5432/groceries",
+                databaseUser = "postgres",
+                databasePassword = "secret",
+            )
+        assertEquals("jdbc:postgresql://localhost:5432/groceries?sslmode=prefer", jdbcCfg.jdbcUrl)
+        assertEquals("postgres", jdbcCfg.username)
+        assertEquals("secret", jdbcCfg.password)
+        assertEquals("org.postgresql.Driver", jdbcCfg.driverClassName)
+
         val fallbackCfg = DatabaseFactory.resolveConfig(databaseUrl = "")
         assertTrue(fallbackCfg.jdbcUrl.startsWith("jdbc:h2:"))
         assertEquals("org.h2.Driver", fallbackCfg.driverClassName)
+    }
+
+    @Test
+    fun testPersistenceAcrossStorageRestarts() {
+        val dbName = "persist_${UUID.randomUUID().toString().replace("-", "")}"
+        val jdbcUrl = "jdbc:h2:mem:$dbName;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
+        val config =
+            JdbcConnectionConfig(
+                jdbcUrl = jdbcUrl,
+                username = "sa",
+                password = "",
+                driverClassName = "org.h2.Driver",
+            )
+
+        val firstStorage = SqlGroceryStorage(DatabaseFactory.createDataSource(config))
+        try {
+            firstStorage.addCategory("user_persist", "Produce")
+            firstStorage.addItem("user_persist", "Apples", "Produce", "user_persist", 100L)
+            firstStorage.addItem("user_persist", "Milk", "Dairy", "user_persist", 200L)
+            val items = firstStorage.getItems("user_persist")
+            val applesId = items.first { it.name == "Apples" }.id
+            firstStorage.toggleItem("user_persist", applesId)
+            firstStorage.renameItem("user_persist", applesId, "Green Apples")
+            firstStorage.reorderCategories("user_persist", listOf("Dairy", "Produce"))
+        } finally {
+            firstStorage.close()
+        }
+
+        // Re-open storage against the same database to simulate server restart
+        val secondStorage = SqlGroceryStorage(DatabaseFactory.createDataSource(config))
+        try {
+            val categories = secondStorage.getCategories("user_persist")
+            assertEquals(listOf("Dairy", "Produce"), categories)
+
+            val items = secondStorage.getItems("user_persist")
+            assertEquals(2, items.size)
+            val apples = items.first { it.name == "Green Apples" }
+            assertTrue(apples.isChecked)
+            assertEquals("Produce", apples.group)
+
+            // Re-adding an existing item (case-insensitive) unchecks it and updates display name
+            val afterReAdd = secondStorage.addItem("user_persist", "green apples", "Produce", "web_user", 300L)
+            val updatedApples = afterReAdd.first { it.id == apples.id }
+            assertEquals("green apples", updatedApples.name)
+            assertFalse(updatedApples.isChecked)
+            assertEquals("web_user", updatedApples.addedBy)
+
+            // Merging two existing categories via renameGroup keeps schema consistent
+            val merged = secondStorage.renameGroup("user_persist", "Produce", "Dairy")
+            assertTrue(merged.all { it.group == "Dairy" })
+            assertEquals(listOf("Dairy"), secondStorage.getCategories("user_persist"))
+
+            // Delete item removes it cleanly
+            val afterDelete = secondStorage.deleteItem("user_persist", apples.id)
+            assertEquals(1, afterDelete.size)
+            assertEquals("Milk", afterDelete.single().name)
+        } finally {
+            secondStorage.close()
+        }
     }
 }
