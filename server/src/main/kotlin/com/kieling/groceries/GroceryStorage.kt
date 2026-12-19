@@ -11,6 +11,7 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.sql.Connection
 import java.sql.SQLException
+import java.sql.SQLTransientConnectionException
 import javax.sql.DataSource
 
 interface GroceryStorage {
@@ -76,29 +77,49 @@ object DatabaseFactory {
 
     private fun decodeUserInfoPart(raw: String): String = URLDecoder.decode(raw.replace("+", "%2B"), StandardCharsets.UTF_8)
 
-    private fun appendSslModeIfMissing(
+    private fun normalizePostgresJdbcUrl(
         jdbcUrl: String,
         pgSslMode: String?,
     ): String {
         val queryStart = jdbcUrl.indexOf('?')
-        val query = if (queryStart >= 0) jdbcUrl.substring(queryStart + 1) else ""
-        val hasSslParam =
-            query
+        val baseUrl = if (queryStart >= 0) jdbcUrl.substring(0, queryStart) else jdbcUrl
+        val rawQuery = if (queryStart >= 0) jdbcUrl.substring(queryStart + 1) else ""
+        val normalizedParams =
+            rawQuery
                 .split('&')
-                .any { param ->
-                    val key = param.substringBefore('=').lowercase()
-                    key == "sslmode" || key == "ssl"
-                }
-        if (hasSslParam) return jdbcUrl
+                .filter { it.isNotEmpty() }
+                .map { param ->
+                    val eqIdx = param.indexOf('=')
+                    if (eqIdx < 0) {
+                        param
+                    } else {
+                        val key = param.substring(0, eqIdx)
+                        val value = param.substring(eqIdx + 1)
+                        val mappedKey =
+                            if (key.equals("channel_binding", ignoreCase = true)) {
+                                "channelBinding"
+                            } else {
+                                key
+                            }
+                        "$mappedKey=$value"
+                    }
+                }.toMutableList()
 
-        val resolvedSslMode = pgSslMode?.trim()?.takeIf { it.isNotBlank() } ?: "prefer"
-        val separator =
-            when {
-                queryStart >= 0 && query.isNotEmpty() -> "&"
-                queryStart >= 0 -> ""
-                else -> "?"
+        val hasSslParam =
+            normalizedParams.any { param ->
+                val key = param.substringBefore('=').lowercase()
+                key == "sslmode" || key == "ssl"
             }
-        return "$jdbcUrl${separator}sslmode=$resolvedSslMode"
+        if (!hasSslParam) {
+            val resolvedSslMode = pgSslMode?.trim()?.takeIf { it.isNotBlank() } ?: "prefer"
+            normalizedParams.add("sslmode=$resolvedSslMode")
+        }
+
+        return if (normalizedParams.isEmpty()) {
+            baseUrl
+        } else {
+            "$baseUrl?${normalizedParams.joinToString("&")}"
+        }
     }
 
     fun resolveConfig(
@@ -123,7 +144,7 @@ object DatabaseFactory {
         if (rawUrl.startsWith("jdbc:")) {
             val isH2 = rawUrl.startsWith("jdbc:h2:")
             val driver = if (isH2) "org.h2.Driver" else "org.postgresql.Driver"
-            val finalUrl = if (isH2) rawUrl else appendSslModeIfMissing(rawUrl, pgSslMode)
+            val finalUrl = if (isH2) rawUrl else normalizePostgresJdbcUrl(rawUrl, pgSslMode)
             return JdbcConnectionConfig(
                 jdbcUrl = finalUrl,
                 username = databaseUser,
@@ -154,7 +175,7 @@ object DatabaseFactory {
         val pathPart = uri.rawPath.orEmpty()
         val queryPart = uri.rawQuery?.let { "?$it" }.orEmpty()
         val baseJdbcUrl = "jdbc:postgresql://$host$portPart$pathPart$queryPart"
-        val jdbcUrl = appendSslModeIfMissing(baseJdbcUrl, pgSslMode)
+        val jdbcUrl = normalizePostgresJdbcUrl(baseJdbcUrl, pgSslMode)
 
         return JdbcConnectionConfig(
             jdbcUrl = jdbcUrl,
@@ -184,10 +205,11 @@ object DatabaseFactory {
                     password = config.password
                 }
                 maximumPoolSize = 5
-                minimumIdle = 1
+                minimumIdle = 0
                 connectionTimeout = 30_000
-                idleTimeout = 180_000
-                maxLifetime = 600_000
+                validationTimeout = 5_000
+                idleTimeout = 120_000
+                maxLifetime = 240_000
                 initializationFailTimeout = 30_000
                 isAutoCommit = true
             }
@@ -199,12 +221,41 @@ class SqlGroceryStorage(
     private val dataSource: DataSource,
 ) : GroceryStorage,
     Closeable {
+    private val logger = LoggerFactory.getLogger(SqlGroceryStorage::class.java)
+
     init {
         initializeSchema()
     }
 
+    private fun isTransientConnectionFailure(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is SQLTransientConnectionException) return true
+            if (current is SQLException && current.sqlState?.startsWith("08") == true) return true
+            current = current.cause
+        }
+        return false
+    }
+
+    private inline fun <T> withConnectionRetry(block: (Connection) -> T): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return dataSource.connection.use(block)
+            } catch (e: SQLException) {
+                if (attempt == 0 && isTransientConnectionFailure(e)) {
+                    attempt++
+                    logger.warn("Transient database connection failure (sqlState={}); retrying once", e.sqlState)
+                    Thread.sleep(250L)
+                    continue
+                }
+                throw e
+            }
+        }
+    }
+
     private fun initializeSchema() {
-        dataSource.connection.use { conn ->
+        withConnectionRetry { conn ->
             conn.createStatement().use { stmt ->
                 stmt.execute(
                     """
@@ -246,14 +297,14 @@ class SqlGroceryStorage(
         }
     }
 
-    private inline fun <T> inTransaction(block: (Connection) -> T): T {
-        dataSource.connection.use { conn ->
+    private inline fun <T> inTransaction(block: (Connection) -> T): T =
+        withConnectionRetry { conn ->
             val previousAutoCommit = conn.autoCommit
             conn.autoCommit = false
             try {
                 val result = block(conn)
                 conn.commit()
-                return result
+                result
             } catch (e: Exception) {
                 runCatching { conn.rollback() }
                 throw e
@@ -261,15 +312,14 @@ class SqlGroceryStorage(
                 runCatching { conn.autoCommit = previousAutoCommit }
             }
         }
-    }
 
     override fun getItems(userId: String): List<GroceryItem> =
-        dataSource.connection.use { conn ->
+        withConnectionRetry { conn ->
             fetchItems(conn, userId)
         }
 
     override fun getCategories(userId: String): List<String> =
-        dataSource.connection.use { conn ->
+        withConnectionRetry { conn ->
             fetchCategories(conn, userId)
         }
 

@@ -13,4 +13,4 @@ services:
       - key: FIREBASE_PROJECT_ID
         value: groceries-list-85bd5
       - key: DATABASE_URL
-        sync: false # Set to your PostgreSQL connection string (e.g., Neon, Supabase, or Render Postgres)
+        sync: false # Set to your permanent free-tier PostgreSQL URL (e.g., Neon pooled connection string)

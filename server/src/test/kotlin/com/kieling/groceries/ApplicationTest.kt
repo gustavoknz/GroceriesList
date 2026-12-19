@@ -20,7 +20,11 @@ import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import java.sql.Connection
+import java.sql.SQLTransientConnectionException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.sql.DataSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -286,6 +290,33 @@ class ApplicationTest {
         assertEquals("p@ss", postgresCfg.password)
         assertEquals("org.postgresql.Driver", postgresCfg.driverClassName)
 
+        val neonCfg =
+            DatabaseFactory.resolveConfig(
+                databaseUrl =
+                    "postgresql://neondb_owner:npg_secret@ep-cool-rain-1234-pooler.eu-central-1.aws.neon.tech/neondb" +
+                        "?sslmode=require&channel_binding=require",
+            )
+        assertEquals(
+            "jdbc:postgresql://ep-cool-rain-1234-pooler.eu-central-1.aws.neon.tech/neondb" +
+                "?sslmode=require&channelBinding=require",
+            neonCfg.jdbcUrl,
+        )
+        assertEquals("neondb_owner", neonCfg.username)
+        assertEquals("npg_secret", neonCfg.password)
+        assertEquals("org.postgresql.Driver", neonCfg.driverClassName)
+
+        val renderInternalCfg =
+            DatabaseFactory.resolveConfig(
+                databaseUrl = "postgresql://groceries:r3nd3rPass@dpg-ct1234567890-a/groceries",
+            )
+        assertEquals(
+            "jdbc:postgresql://dpg-ct1234567890-a/groceries?sslmode=prefer",
+            renderInternalCfg.jdbcUrl,
+        )
+        assertEquals("groceries", renderInternalCfg.username)
+        assertEquals("r3nd3rPass", renderInternalCfg.password)
+        assertEquals("org.postgresql.Driver", renderInternalCfg.driverClassName)
+
         val defaultSslCfg =
             DatabaseFactory.resolveConfig(
                 databaseUrl = "postgresql://renderuser:ab+cd%3D@dpg-123.oregon-postgres.render.com/groceries",
@@ -380,6 +411,41 @@ class ApplicationTest {
             assertEquals("Milk", afterDelete.single().name)
         } finally {
             secondStorage.close()
+        }
+    }
+
+    @Test
+    fun testTransientConnectionRetry() {
+        val dbName = "retry_${UUID.randomUUID().toString().replace("-", "")}"
+        val delegate =
+            DatabaseFactory.createDataSource(
+                JdbcConnectionConfig(
+                    jdbcUrl = "jdbc:h2:mem:$dbName;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+                    username = "sa",
+                    password = "",
+                    driverClassName = "org.h2.Driver",
+                ),
+            )
+        val failNextConnection = AtomicBoolean(true)
+        val flakyDataSource =
+            object : DataSource by delegate {
+                override fun getConnection(): Connection {
+                    if (failNextConnection.compareAndSet(true, false)) {
+                        throw SQLTransientConnectionException("Simulated Neon cold wake", "08006")
+                    }
+                    return delegate.connection
+                }
+            }
+
+        val storage = SqlGroceryStorage(flakyDataSource)
+        try {
+            failNextConnection.set(true)
+            val items = storage.addItem("user_retry", "Coffee", "Pantry", "user_retry", 500L)
+            assertEquals(1, items.size)
+            assertEquals("Coffee", items.single().name)
+        } finally {
+            storage.close()
+            delegate.close()
         }
     }
 }
