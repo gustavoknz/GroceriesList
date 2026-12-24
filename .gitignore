@@ -21,3 +21,5 @@ kotlin-js-store/
 .artifacts/
 data/
 *.mv.db
+.neon
+.env.local
